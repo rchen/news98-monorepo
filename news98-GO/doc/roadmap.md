@@ -12,7 +12,7 @@
 - [x] 開發模式：`WEB_DEV_URL` 反向代理到 `pnpm dev`
 - [x] `Makefile`（build、run、dev-api、dev-web、test）
 
-## 階段 1：基礎建設
+## 階段 1：基礎建設 ✅
 
 - [x] DB 設定：`DB_HOST`、`DB_PORT`、`DB_DATABASE`、`DB_USERNAME`、`DB_PASSWORD`、`DB_SSLMODE`，並更新 `.env.example`
 - [x] 其他設定：`APP_URL`、`APP_ENV`、`UPLOAD_ROOT`、`GOOGLE_APPLICATION_CREDENTIALS`、`GOOGLE_APPLICATION_URL`，並更新 `.env.example`
@@ -24,7 +24,7 @@
 - [x] Migration 機制：`internal/migrate`（embed SQL、advisory lock、`news98-admin migrate`、`DB_AUTO_MIGRATE`）與 `go_admin_sessions`（D6、D16）
 - [x] `internal/httpx`：JSON 回應、錯誤格式（D9）、分頁 / 排序參數（D10）、表單驗證錯誤
 - [x] Middleware：panic recover、request id、CSRF header 檢查（D7）
-- [ ] 本機 DB 匯入 baseline schema 與測試資料
+- [x] 本機 DB 匯入 baseline schema 與測試資料：`make db-seed`（`dev/seed.sql`，帳號 admin / admin、editor / admin）
 - [x] 測試用 DB：`internal/dbtest` 每次建立全新的資料庫並套用 migration
 - [x] 測試：handler 測試用 `httptest`
 - [x] 前端共用：版面（側邊選單 + 頂部列）、資料表格（分頁、排序、篩選）、表單欄位、確認對話框、toast、載入與錯誤狀態

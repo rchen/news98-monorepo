@@ -37,6 +37,7 @@ make dev-api   # 終端機 2：Go 服務（:8080），/admin/ 頁面代理到 :3
 make test      # go vet + go test + pnpm lint
 make db-up     # 啟動本機 PostgreSQL（docker compose），make dev-api / run 之前先執行
 make db-psql   # 進入本機 DB 的 psql
+make db-seed   # 清空並寫入本機測試資料（dev/seed.sql）；帳號 admin / admin（管理員）、editor / admin（一般權限）
 make migrate   # 套用 internal/migrate/sql/ 的 migration（或設定 DB_AUTO_MIGRATE=true 於啟動時套用）
 make docker    # 建置 Docker 映像檔；docker compose up -d --build 則同時啟動 DB 與後台
 ```

@@ -7,6 +7,7 @@
 #   make test      Go 測試 + 前端 lint
 #   make db-up     啟動本機 PostgreSQL（docker compose）
 #   make migrate   套用 schema migration（internal/migrate/sql/）
+#   make db-seed   清空並寫入本機測試資料（dev/seed.sql；帳號 admin / admin）
 #   make db-down   停止本機 PostgreSQL（保留資料）
 #   make docker    建置 Docker 映像檔 news98-admin:$(VERSION)
 #
@@ -26,7 +27,7 @@ include .env
 export
 endif
 
-.PHONY: build web embed run dev-api dev-web test fmt clean db-up db-down db-psql migrate docker
+.PHONY: build web embed run dev-api dev-web test fmt clean db-up db-down db-psql migrate db-seed docker
 
 build: embed
 	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/news98-admin ./cmd/admin
@@ -57,6 +58,9 @@ db-up:
 
 migrate:
 	$(GO) run ./cmd/admin migrate
+
+db-seed: migrate
+	docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < dev/seed.sql
 
 db-down:
 	docker compose stop db
