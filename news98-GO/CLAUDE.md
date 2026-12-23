@@ -22,6 +22,7 @@ News98（九八新聞台）的新後台，用來取代 `news98-laravel` 的 lara
 | `internal/middleware/` | request id、請求日誌、panic recover、CSRF（非 GET 的 API 必須帶 `X-Requested-With`） |
 | `internal/timex/` | 台灣時間 ↔ UTC、台灣時間週日起算的週 |
 | `internal/server/` | 路由、middleware、API handler |
+| `internal/system/` | 系統管理 API：管理員、角色、權限、選單、操作紀錄（`admin_*` 資料表） |
 | `internal/webui/` | 服務前端：正式環境用 `go:embed` 的 `dist/`，開發時反向代理到 `pnpm dev` |
 | `web/` | Next.js 前端（App Router、TypeScript、Tailwind CSS 4、shadcn/ui） |
 | `doc/` | 規劃與規格文件 |
@@ -53,7 +54,7 @@ make docker    # 建置 Docker 映像檔；docker compose up -d --build 則同�
 
 - 只用標準函式庫：路由用 `net/http` 的 `ServeMux`（方法與路徑樣式，例如 `GET /admin/api/ads/{id}`），資料庫用 `database/sql`（driver 為 pgx 的 `stdlib`，SQL 參數用 `$1`、`$2`），日誌用 `log/slog`。不使用 web 框架與 ORM。
 - 允許的外部套件只有標準函式庫做不到的：PostgreSQL driver（`github.com/jackc/pgx/v5`）、`golang.org/x/crypto/bcrypt`、Excel、Firebase。新增其他套件前先在 `doc/architecture.md` 記錄理由。
-- API 路徑必須是 laravel-admin 的後台路徑加上 `/api`（D19），例如連結列表是 `GET /admin/api/link`、更新是 `PUT /admin/api/link/{id}`，權限才能沿用 `admin_permissions`。
+- API 路徑必須是 laravel-admin 的後台路徑加上 `/api`（D19），例如連結列表是 `GET /admin/api/link`、更新是 `PUT /admin/api/link/{id}`，權限才能沿用 `admin_permissions`。表單選項放在 `GET …/create`、`GET …/{id}/edit`，批次刪除用 `DELETE …/1,2,3`，時間回傳台灣時間字串（D20）。
 - SQL 直接寫在程式裡，用參數化查詢，不要拼接字串。
 - 錯誤回應一律是 JSON `{"error": "訊息"}`，訊息用繁體中文，給後台使用者看。
 - 時間在 DB 以 UTC 儲存（連線的 `TimeZone` 固定為 UTC），顯示與輸入是台灣時間（`Asia/Taipei`），規則見 `doc/laravel-admin-spec.md` §9。
@@ -65,6 +66,7 @@ make docker    # 建置 Docker 映像檔；docker compose up -d --build 則同�
 - 資料一律在 Client Component 透過 `src/lib/api.ts` 的 `api()` 取得；它會帶上 cookie 與防 CSRF 的 `X-Requested-With` header。
 - 所有連結要加上 `basePath`：用 `next/link` 時自動處理，手寫的 `<a>` 或 `window.location` 要寫完整的 `/admin/...`。
 - 介面文字用繁體中文。
+- 共用 hook：單筆或選項用 `useApi(path)`、刪除（含確認與批次）用 `useDelete(basePath, onDone)`、表單欄位錯誤用 `useFieldErrors()`；多選用 `components/checkbox-group.tsx`、列表搜尋用 `components/search-box.tsx`、`DataTable` 傳 `selected` / `onSelectedChange` 即可勾選。
 - 共用元件：版面 `components/app-shell.tsx`（登入頁以外的頁面放在 `app/(admin)/` 底下）、列表 `components/data-table.tsx` + `hooks/use-list-query.ts`（分頁排序存在網址）、表單欄位 `components/form-field.tsx`、確認對話框 `useConfirm()`、狀態 `components/states.tsx`（API 回 403 時把 `ApiError.status` 傳給 `ErrorState` 的 `status`，或直接用 `ForbiddenState`；`DataTable` 搭配 `useListQuery` 已自動處理）、toast 用 `sonner` 的 `toast()`。
 - 使用 `useSearchParams`（含 `useListQuery`）的元件必須包在 `<Suspense>` 裡，否則 `pnpm build` 會失敗。
 - shadcn 元件以 Base UI 實作：用 `render={<Link href=... />}` 取代 Radix 的 `asChild`；`Select` 要傳 `items` 才會在觸發按鈕顯示標籤。

@@ -5,6 +5,7 @@
 package timex
 
 import (
+	"database/sql"
 	"fmt"
 	"time"
 	_ "time/tzdata" // 內建時區資料，執行環境沒有 tzdata 也能載入 Asia/Taipei
@@ -77,3 +78,14 @@ func Combine(date, clock string) (time.Time, error) {
 // FormatDate、FormatClock 把時間以台灣時間格式化。
 func FormatDate(t time.Time) string  { return t.In(Taipei).Format(DateLayout) }
 func FormatClock(t time.Time) string { return t.In(Taipei).Format(TimeLayout) }
+
+// FormatDateTime 以台灣時間格式化為 "2006-01-02 15:04:05"（laravel-admin 列表顯示的格式）。
+func FormatDateTime(t time.Time) string { return t.In(Taipei).Format(DateTimeLayout) }
+
+// FormatNullDateTime 同 FormatDateTime；NULL（Laravel 舊資料可能沒有時間）回傳空字串。
+func FormatNullDateTime(t sql.NullTime) string {
+	if !t.Valid {
+		return ""
+	}
+	return FormatDateTime(t.Time)
+}
