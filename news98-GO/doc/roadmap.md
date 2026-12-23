@@ -2,6 +2,8 @@
 
 依序進行，每個階段完成後才進下一個（階段 8 的同步可與階段 2–6 並行開發）。完成一項就打勾。「規格」欄指 [laravel-admin-spec.md](laravel-admin-spec.md) 的章節；決策編號（D1…）與問題編號（Q1…）見 [architecture.md](architecture.md)。
 
+目前狀態（2026-12-24）：程式部分已全部完成。剩下的項目都需要正式環境或真實的服務才能進行：階段 6 需要測試用的 Firebase 專案，階段 8 需要正式站 MySQL 的備份，階段 9 需要正式主機（步驟見 [deploy.md](deploy.md)）。
+
 ## 階段 0：專案骨架 ✅
 
 - [x] Go module、`cmd/admin` 進入點、graceful shutdown、`log/slog` 請求日誌
@@ -60,7 +62,7 @@ API：
 - [x] 選單 `/admin/auth/menu/`：樹狀檢視、拖曳排序（另有上移 / 下移 / 升降層的選單操作）、新增 / 編輯 / 刪除（含底下項目）、綁定角色；變更後側邊選單即時更新
 - [x] 操作紀錄 `/admin/auth/logs/`：列表、依使用者 / 方法 / 路徑 / IP 篩選、展開輸入內容、刪除與批次刪除
 
-## 階段 4：首頁、設定、連結
+## 階段 4：首頁、設定、連結 ✅
 
 - [x] 首頁 `/admin/`：顯示 `News98.md`（規格 §7.1）：檔案放在 `internal/home/` 以 `go:embed` 打包，`GET /admin/api/` 回傳 Markdown，前端以精簡的 Markdown 元件顯示
 - [x] 設定 `/admin/setting/`：`source_url`、`ios_version`、`android_version`，必填、最長 255，upsert（規格 §7.7）；值沒變的不更新 `updated_at`
@@ -70,7 +72,7 @@ API：
 - [x] 個人設定的頭像上傳（`PUT /admin/api/auth/setting` 加上 `avatar`，頂部列顯示頭像）：multipart 時可附 `avatar` 檔案或 `avatar_remove=1`，存在 `images/`，更換或移除時刪除舊檔；API 的 `avatar` 一律回傳網址（laravel-admin 留下的外部網址原樣輸出）
 - [x] 連結 `/admin/link/`：列表（名稱、圖片、連結、排序；預設依排序）、新增（預設排序為最大值 + 1）、編輯、硬刪除（含圖片檔）、批次刪除（規格 §7.6）
 
-## 階段 5：廣告（規格 §7.2）
+## 階段 5：廣告（規格 §7.2） ✅
 
 - [x] `GET /admin/api/ads?type=boot|program|program_top`：未刪除、分頁、依起訖時間排序；未知 type 回 404；另可搜尋名稱 / 連結、依狀態（未開始 / 進行中 / 已結束）篩選
 - [x] 新增 / 編輯：名稱必填；類型由 URL 決定（不用 session）；節目廣告的起訖時間固定 `1970-01-01 00:00:00`；其他類型驗證結束 > 開始（整點）；新增時圖片必填、連結須為 http(s) 網址；更換圖片時刪除舊檔
