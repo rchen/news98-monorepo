@@ -107,7 +107,7 @@ web/src/lib/api.ts         API 呼叫
 | Q2 | Go 後台和 Laravel 後台要並行多久？Go 是否之後也要接手 App 用的 `/api/*`？ | 過渡期的快取與排程分工 |
 | Q3 | 部署位置：同一台 GCE 主機、同一個網域的 `/admin`？ | 圖片目錄是否能直接存取、反向代理設定 |
 | Q4 | 正式站的 `admin_menu`、角色與權限資料 | 選單與權限是否要沿用 DB 設定，或改成寫死在前端 |
-| Q5 | App 如何解讀廣告的 `start_datetime` / `end_datetime`（無時區） | 廣告時間的輸入與顯示 |
+| Q5 | ~~App 如何解讀廣告的 `start_datetime` / `end_datetime`（無時區）~~ **已確認**（2026-12-24）：iOS（`Ad.swift` 的 `DateFormatter`）與 Android（`SyncDataHelper` 的 `SimpleDateFormat`）都沒有設定時區，以裝置本地時區解析，實務上就是台灣時間。Go 版沿用：後台輸入與顯示台灣時間，DB 原樣儲存、不轉 UTC（`internal/ad`） | — |
 | Q6 | 正式環境 PostgreSQL 的版本、主機與連線資訊（是否用 Cloud SQL、`sslmode`） | 部署設定 |
 | Q9 | Laravel 的 `settings.all` 是永久快取（file cache），同步程式把 Go 端修改的設定寫進 MySQL 後，Laravel 的 `/api/setting` 不會更新。作法：Laravel 改成不快取、同步後刪除快取檔，或加一個清快取的端點 | 設定在過渡期能否從 Go 後台修改 |
 | Q7 | news98-GO 是否要有自己的 GitHub repository（再以 submodule 引用） | 目前直接放在 monorepo 根目錄的 repository |

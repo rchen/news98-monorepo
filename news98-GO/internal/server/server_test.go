@@ -293,8 +293,8 @@ func TestRBACMiddleware(t *testing.T) {
 		path   string
 		want   int
 	}{
-		// 尚未實作的 API（ads）：通過權限檢查後回 404；沒有權限時先回 403。
-		{"editor can reach /ads*", editor, "GET", "/admin/api/ads", http.StatusNotFound},
+		// 通過權限檢查後才由 handler 回應（刪除不存在的廣告是 404）；沒有權限時先回 403。
+		{"editor can reach /ads*", editor, "GET", "/admin/api/ads", http.StatusOK},
 		{"editor can delete under /ads*", editor, "DELETE", "/admin/api/ads/3", http.StatusNotFound},
 		{"editor cannot reach users", editor, "GET", "/admin/api/auth/users", http.StatusForbidden},
 		{"editor cannot reach link", editor, "GET", "/admin/api/link", http.StatusForbidden},
