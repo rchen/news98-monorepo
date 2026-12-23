@@ -1,4 +1,5 @@
-import { Loader2Icon, InboxIcon, TriangleAlertIcon } from "lucide-react";
+import Link from "next/link";
+import { Loader2Icon, InboxIcon, ShieldXIcon, TriangleAlertIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -12,16 +13,20 @@ export function LoadingState({ label = "載入中…", className }: { label?: st
   );
 }
 
-/** 錯誤，可重試。 */
+/** 錯誤，可重試。status 是 403 時改顯示 ForbiddenState。 */
 export function ErrorState({
   message,
+  status,
   onRetry,
   className,
 }: {
   message: string;
+  /** API 回應的 HTTP 狀態碼（ApiError.status）。 */
+  status?: number;
   onRetry?: () => void;
   className?: string;
 }) {
+  if (status === 403) return <ForbiddenState className={className} />;
   return (
     <div className={cn("flex flex-col items-center justify-center gap-3 py-12 text-sm", className)}>
       <div className="text-destructive flex items-center gap-2">
@@ -33,6 +38,20 @@ export function ErrorState({
           重試
         </Button>
       )}
+    </div>
+  );
+}
+
+/** 沒有權限（API 回 403）。角色的權限由管理員在「權限」與「角色」頁設定。 */
+export function ForbiddenState({ className }: { className?: string }) {
+  return (
+    <div className={cn("flex flex-col items-center justify-center gap-3 py-16 text-center text-sm", className)}>
+      <ShieldXIcon className="text-muted-foreground size-10" />
+      <div className="text-base font-medium">沒有權限</div>
+      <p className="text-muted-foreground">你的角色沒有使用這個功能的權限，需要的話請聯絡管理員。</p>
+      <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/" />}>
+        回首頁
+      </Button>
     </div>
   );
 }

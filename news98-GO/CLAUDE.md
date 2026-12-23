@@ -65,7 +65,7 @@ make docker    # 建置 Docker 映像檔；docker compose up -d --build 則同�
 - 資料一律在 Client Component 透過 `src/lib/api.ts` 的 `api()` 取得；它會帶上 cookie 與防 CSRF 的 `X-Requested-With` header。
 - 所有連結要加上 `basePath`：用 `next/link` 時自動處理，手寫的 `<a>` 或 `window.location` 要寫完整的 `/admin/...`。
 - 介面文字用繁體中文。
-- 共用元件：版面 `components/app-shell.tsx`（登入頁以外的頁面放在 `app/(admin)/` 底下）、列表 `components/data-table.tsx` + `hooks/use-list-query.ts`（分頁排序存在網址）、表單欄位 `components/form-field.tsx`、確認對話框 `useConfirm()`、狀態 `components/states.tsx`、toast 用 `sonner` 的 `toast()`。
+- 共用元件：版面 `components/app-shell.tsx`（登入頁以外的頁面放在 `app/(admin)/` 底下）、列表 `components/data-table.tsx` + `hooks/use-list-query.ts`（分頁排序存在網址）、表單欄位 `components/form-field.tsx`、確認對話框 `useConfirm()`、狀態 `components/states.tsx`（API 回 403 時把 `ApiError.status` 傳給 `ErrorState` 的 `status`，或直接用 `ForbiddenState`；`DataTable` 搭配 `useListQuery` 已自動處理）、toast 用 `sonner` 的 `toast()`。
 - 使用 `useSearchParams`（含 `useListQuery`）的元件必須包在 `<Suspense>` 裡，否則 `pnpm build` 會失敗。
 - shadcn 元件以 Base UI 實作：用 `render={<Link href=... />}` 取代 Radix 的 `asChild`；`Select` 要傳 `items` 才會在觸發按鈕顯示標籤。
 

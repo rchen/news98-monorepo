@@ -35,6 +35,7 @@ export function DataTable<T>({
   onQueryChange,
   loading,
   error,
+  errorStatus,
   onRetry,
   emptyLabel,
 }: {
@@ -45,6 +46,8 @@ export function DataTable<T>({
   onQueryChange: (next: Partial<ListQuery>) => void;
   loading?: boolean;
   error?: string;
+  /** error 的 HTTP 狀態碼，403 時顯示「沒有權限」。 */
+  errorStatus?: number;
   onRetry?: () => void;
   emptyLabel?: string;
 }) {
@@ -58,7 +61,7 @@ export function DataTable<T>({
 
   let body: React.ReactNode;
   if (error) {
-    body = <ErrorState message={error} onRetry={onRetry} />;
+    body = <ErrorState message={error} status={errorStatus} onRetry={onRetry} />;
   } else if (!data) {
     body = <LoadingState />;
   } else if (data.data.length === 0) {

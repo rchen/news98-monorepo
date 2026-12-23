@@ -47,7 +47,7 @@ API：
 
 - [x] `/admin/login/` 登入頁（記住我；登入後回到 `?next=` 的頁面，只接受站內路徑）
 - [x] 未登入時導向登入頁（任何 API 回 401 也會導向）；頂部列顯示使用者與登出
-- [ ] 403 頁
+- [x] 403 頁（`ForbiddenState`；API 回 403 時顯示）
 - [x] 側邊選單依 `me` 的選單資料產生（Font Awesome 圖示對應 lucide；外部網址開新分頁；超過兩層的攤平到第二層）
 - [ ] `/admin/auth/setting/` 個人設定
 

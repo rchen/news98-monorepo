@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { errorMessage, type ListQuery, type Paged } from "@/lib/api";
+import { ApiError, errorMessage, type ListQuery, type Paged } from "@/lib/api";
 
 type Defaults = { per_page?: number; sort?: string; order?: "asc" | "desc" };
 
 type Result<T> =
   | { key: string; ok: true; data: Paged<T> }
-  | { key: string; ok: false; error: string };
+  | { key: string; ok: false; error: string; status?: number };
 
 /**
  * 列表頁的查詢狀態：page、per_page、sort、order 存在網址的 query string（重新整理或分享網址會保留），
@@ -52,7 +52,9 @@ export function useListQuery<T>(
     let cancelled = false;
     fetcher(query, filters).then(
       (data) => !cancelled && setResult({ key, ok: true, data }),
-      (e) => !cancelled && setResult({ key, ok: false, error: errorMessage(e) }),
+      (e) =>
+        !cancelled &&
+        setResult({ key, ok: false, error: errorMessage(e), status: e instanceof ApiError ? e.status : undefined }),
     );
     return () => {
       cancelled = true;
@@ -94,5 +96,7 @@ export function useListQuery<T>(
     loading,
     data: result?.ok ? result.data : undefined,
     error: result && !result.ok && !loading ? result.error : undefined,
+    /** error 對應的 HTTP 狀態碼；403 時 DataTable 顯示「沒有權限」。 */
+    errorStatus: result && !result.ok && !loading ? result.status : undefined,
   };
 }
