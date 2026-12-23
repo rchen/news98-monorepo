@@ -6,6 +6,7 @@
 #   make dev-web   開發：執行 Next.js dev server（http://localhost:3000/admin/）
 #   make test      Go 測試 + 前端 lint
 #   make db-up     啟動本機 PostgreSQL（docker compose）
+#   make migrate   套用 schema migration（internal/migrate/sql/）
 #   make db-down   停止本機 PostgreSQL（保留資料）
 #   make docker    建置 Docker 映像檔 news98-admin:$(VERSION)
 #
@@ -25,7 +26,7 @@ include .env
 export
 endif
 
-.PHONY: build web embed run dev-api dev-web test fmt clean db-up db-down db-psql docker
+.PHONY: build web embed run dev-api dev-web test fmt clean db-up db-down db-psql migrate docker
 
 build: embed
 	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/news98-admin ./cmd/admin
@@ -53,6 +54,9 @@ test:
 
 db-up:
 	docker compose up -d --wait db
+
+migrate:
+	$(GO) run ./cmd/admin migrate
 
 db-down:
 	docker compose stop db

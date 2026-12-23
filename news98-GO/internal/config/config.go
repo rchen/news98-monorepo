@@ -59,6 +59,9 @@ type DB struct {
 	Password string // DB_PASSWORD
 	// SSLMode 是 libpq 的 sslmode（disable、require、verify-full…）。DB_SSLMODE，預設 disable。
 	SSLMode string
+	// AutoMigrate 為 true 時，服務啟動時先套用 migration。DB_AUTO_MIGRATE，預設 false；
+	// 也可以用 `news98-admin migrate` 手動套用。
+	AutoMigrate bool
 }
 
 // URL 回傳 pgx 使用的連線字串。連線的 TimeZone 固定為 UTC，時間一律以 UTC 讀寫。
@@ -109,6 +112,14 @@ func Load() (Config, error) {
 	}
 	if (cfg.Firebase.CredentialsFile == "") != (cfg.Firebase.DatabaseURL == "") {
 		return Config{}, fmt.Errorf("GOOGLE_APPLICATION_CREDENTIALS and GOOGLE_APPLICATION_URL must be set together")
+	}
+
+	if v := os.Getenv("DB_AUTO_MIGRATE"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return Config{}, fmt.Errorf("DB_AUTO_MIGRATE: invalid boolean %q", v)
+		}
+		cfg.DB.AutoMigrate = b
 	}
 
 	port, err := strconv.Atoi(getenv("DB_PORT", "5432"))

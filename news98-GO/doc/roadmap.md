@@ -21,11 +21,12 @@
 - [ ] 決定 Q8：與 Laravel 共用資料的方式、MySQL → PostgreSQL 型別對應
 - [ ] PostgreSQL 版的 baseline schema（依 Q8 從 Laravel 的 MySQL schema 轉換）與資料搬移腳本
 - [x] 時區 helper：UTC ↔ `Asia/Taipei`、「台灣時間週日 00:00 起算的週」計算（規格 §9）
-- [ ] Migration 機制（只用於新增的表）：`go_admin_sessions`（D6）
+- [x] Migration 機制：`internal/migrate`（embed SQL、advisory lock、`news98-admin migrate`、`DB_AUTO_MIGRATE`）與 `go_admin_sessions`（D6、D16）
 - [ ] `internal/httpx`：JSON 回應、錯誤格式（D9）、分頁 / 排序參數（D10）、表單驗證錯誤
 - [ ] Middleware：panic recover、request id、CSRF header 檢查（D7）
 - [ ] 本機 DB 匯入 baseline schema 與測試資料
-- [ ] 測試：handler 測試用 `httptest`；store 測試連測試用 DB
+- [x] 測試用 DB：`internal/dbtest` 每次建立全新的資料庫並套用 migration
+- [ ] 測試：handler 測試用 `httptest`
 - [ ] 前端共用：版面（側邊選單 + 頂部列）、資料表格（分頁、排序、篩選）、表單欄位、確認對話框、toast、載入與錯誤狀態
 
 ## 階段 2：認證與權限（規格 §3）

@@ -118,3 +118,16 @@ func TestLoadAppInvalid(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadAutoMigrate(t *testing.T) {
+	setRequired(t)
+	t.Setenv("DB_AUTO_MIGRATE", "true")
+	cfg, err := Load()
+	if err != nil || !cfg.DB.AutoMigrate {
+		t.Fatalf("AutoMigrate = %v, err = %v", cfg.DB.AutoMigrate, err)
+	}
+	t.Setenv("DB_AUTO_MIGRATE", "maybe")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected error for invalid DB_AUTO_MIGRATE")
+	}
+}

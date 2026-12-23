@@ -15,6 +15,7 @@ import (
 
 	"news98-go/internal/config"
 	"news98-go/internal/db"
+	"news98-go/internal/migrate"
 	"news98-go/internal/server"
 )
 
@@ -33,6 +34,15 @@ func main() {
 
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
+
+	// `news98-admin migrate`：套用 schema migration 後結束。
+	if len(os.Args) > 1 && os.Args[1] == "migrate" {
+		if err := runMigrate(); err != nil {
+			slog.Error("migrate failed", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	if err := run(); err != nil {
 		slog.Error("server stopped", "err", err)
@@ -55,6 +65,12 @@ func run() error {
 	}
 	defer conn.Close()
 	slog.Info("database connected", "host", cfg.DB.Host, "port", cfg.DB.Port, "database", cfg.DB.Database)
+
+	if cfg.DB.AutoMigrate {
+		if _, err := migrate.Up(ctx, conn); err != nil {
+			return fmt.Errorf("auto migrate: %w", err)
+		}
+	}
 
 	handler, err := server.New(cfg, version, conn)
 	if err != nil {
@@ -85,6 +101,26 @@ func run() error {
 		defer cancel()
 		return srv.Shutdown(shutdownCtx)
 	}
+}
+
+func runMigrate() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	conn, err := db.Open(ctx, cfg.DB)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	applied, err := migrate.Up(ctx, conn)
+	if err != nil {
+		return err
+	}
+	slog.Info("migrate done", "applied", len(applied))
+	return nil
 }
 
 // healthcheck 呼叫本機的 /admin/api/healthz，非 200 視為失敗。

@@ -16,6 +16,9 @@ News98（九八新聞台）的新後台，用來取代 `news98-laravel` 的 lara
 | `cmd/admin/` | 執行檔進入點 |
 | `internal/config/` | 環境變數設定 |
 | `internal/db/` | PostgreSQL 連線池、交易 helper |
+| `internal/migrate/` | schema migration：`sql/<版本>_<說明>.sql`，依檔名排序、已套用的不重跑、已套用的檔案不可修改 |
+| `internal/dbtest/` | 測試用：建立全新的 PostgreSQL 測試資料庫並套用 migration，測試結束後刪除 |
+| `internal/timex/` | 台灣時間 ↔ UTC、台灣時間週日起算的週 |
 | `internal/server/` | 路由、middleware、API handler |
 | `internal/webui/` | 服務前端：正式環境用 `go:embed` 的 `dist/`，開發時反向代理到 `pnpm dev` |
 | `web/` | Next.js 前端（App Router、TypeScript、Tailwind CSS 4、shadcn/ui） |
@@ -32,10 +35,12 @@ make dev-api   # 終端機 2：Go 服務（:8080），/admin/ 頁面代理到 :3
 make test      # go vet + go test + pnpm lint
 make db-up     # 啟動本機 PostgreSQL（docker compose），make dev-api / run 之前先執行
 make db-psql   # 進入本機 DB 的 psql
+make migrate   # 套用 internal/migrate/sql/ 的 migration（或設定 DB_AUTO_MIGRATE=true 於啟動時套用）
 make docker    # 建置 Docker 映像檔；docker compose up -d --build 則同時啟動 DB 與後台
 ```
 
 - 本機設定：`cp .env.example .env`，Makefile 會自動載入 `.env`。服務啟動時會連線並 ping DB，連不上就結束。
+- DB 測試用 `dbtest.New(t)`，需要 `make db-up`；連不上 DB 時會略過，設定 `DBTEST_REQUIRED=1` 則改為失敗。
 - Go 套件路徑一律寫 `./cmd/... ./internal/...`，不要用 `./...`（會掃描 `web/node_modules`）。
 - 新增 shadcn 元件：`cd web && pnpm dlx shadcn@latest add <元件>`。
 

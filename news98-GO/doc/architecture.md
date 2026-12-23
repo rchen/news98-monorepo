@@ -65,6 +65,7 @@ web/  ── pnpm build ──▶  web/out/  ── 複製 ──▶  internal/w
 | D13 | 設定一律用環境變數（見 `.env.example`） | 單一執行檔部署 |
 | D14 | 資料庫改用 PostgreSQL（本機與 Docker 用 `postgres:19`）。連線設定 `DB_HOST`、`DB_PORT`、`DB_DATABASE`、`DB_USERNAME`、`DB_PASSWORD`、`DB_SSLMODE`；連線 `timezone=UTC`；啟動時 ping，失敗即結束；`/admin/api/healthz` 也會 ping DB，失敗回 503 | 需求決定。表與欄位名稱沿用 Laravel 的 MySQL schema，型別對應見 Q8 |
 | D15 | Docker：多階段建置（`node:24` 打包前端 → `golang:1.27` 編譯 `CGO_ENABLED=0` 的靜態執行檔），執行環境為 Ubuntu 最新 LTS（`ubuntu:26.04`），非 root 使用者執行；`HEALTHCHECK` 用執行檔自己的 `healthcheck` 子命令，不需安裝 curl。`compose.yaml` 提供本機 PostgreSQL + 後台 | 仍是單一服務；執行映像檔只多 `ca-certificates`、`tzdata` |
+| D16 | Schema migration 自己實作（`internal/migrate`）：SQL 檔以 `go:embed` 打包，依檔名排序套用，記錄在 `go_schema_migrations`，每個檔案一個交易，`pg_advisory_lock` 防止同時執行。以 `news98-admin migrate` 或 `DB_AUTO_MIGRATE=true` 執行；沒有 down migration | 需求只有「依序套用」，不值得引入套件；單一執行檔即可完成部署 |
 
 新增的資料表（只能新增，不能改既有表）：
 
