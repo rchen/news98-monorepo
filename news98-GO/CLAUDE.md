@@ -18,6 +18,8 @@ News98（九八新聞台）的新後台，用來取代 `news98-laravel` 的 lara
 | `internal/db/` | PostgreSQL 連線池、交易 helper |
 | `internal/migrate/` | schema migration：`sql/<版本>_<說明>.sql`，依檔名排序、已套用的不重跑、已套用的檔案不可修改 |
 | `internal/dbtest/` | 測試用：建立全新的 PostgreSQL 測試資料庫並套用 migration，測試結束後刪除 |
+| `internal/httpx/` | API 共用：JSON 回應、錯誤格式、請求解析、分頁排序白名單、欄位驗證 |
+| `internal/middleware/` | request id、請求日誌、panic recover、CSRF（非 GET 的 API 必須帶 `X-Requested-With`） |
 | `internal/timex/` | 台灣時間 ↔ UTC、台灣時間週日起算的週 |
 | `internal/server/` | 路由、middleware、API handler |
 | `internal/webui/` | 服務前端：正式環境用 `go:embed` 的 `dist/`，開發時反向代理到 `pnpm dev` |
