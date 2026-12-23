@@ -53,6 +53,7 @@ make docker    # 建置 Docker 映像檔；docker compose up -d --build 則同�
 
 - 只用標準函式庫：路由用 `net/http` 的 `ServeMux`（方法與路徑樣式，例如 `GET /admin/api/ads/{id}`），資料庫用 `database/sql`（driver 為 pgx 的 `stdlib`，SQL 參數用 `$1`、`$2`），日誌用 `log/slog`。不使用 web 框架與 ORM。
 - 允許的外部套件只有標準函式庫做不到的：PostgreSQL driver（`github.com/jackc/pgx/v5`）、`golang.org/x/crypto/bcrypt`、Excel、Firebase。新增其他套件前先在 `doc/architecture.md` 記錄理由。
+- API 路徑必須是 laravel-admin 的後台路徑加上 `/api`（D19），例如連結列表是 `GET /admin/api/link`、更新是 `PUT /admin/api/link/{id}`，權限才能沿用 `admin_permissions`。
 - SQL 直接寫在程式裡，用參數化查詢，不要拼接字串。
 - 錯誤回應一律是 JSON `{"error": "訊息"}`，訊息用繁體中文，給後台使用者看。
 - 時間在 DB 以 UTC 儲存（連線的 `TimeZone` 固定為 UTC），顯示與輸入是台灣時間（`Asia/Taipei`），規則見 `doc/laravel-admin-spec.md` §9。

@@ -18,6 +18,7 @@ import (
 	"news98-go/internal/config"
 	"news98-go/internal/httpx"
 	"news98-go/internal/middleware"
+	"news98-go/internal/rbac"
 	"news98-go/internal/webui"
 )
 
@@ -38,18 +39,20 @@ func New(cfg config.Config, version string, conn *sql.DB) (http.Handler, error) 
 	authSvc := auth.NewService(conn, cfg.IsProduction(), cfg.TrustProxy)
 	mux.HandleFunc("POST /admin/api/auth/login", authSvc.Login)
 
-	// 其餘 API 都需要登入。
+	// 其餘 API 都需要登入與權限。API 路徑 = laravel-admin 後台路徑加上 /api（見 rbac 套件說明），
+	// 既有的 admin_permissions 設定可以直接沿用。
 	api := http.NewServeMux()
 	api.HandleFunc("POST /admin/api/auth/logout", authSvc.Logout)
-	api.HandleFunc("GET /admin/api/auth/me", func(w http.ResponseWriter, r *http.Request) {
-		u, _ := auth.UserFrom(r.Context())
-		httpx.JSON(w, http.StatusOK, map[string]any{"user": u.JSON()})
-	})
+	api.HandleFunc("GET /admin/api/auth/me", rbac.Me(conn))
 	// 未定義的 API 路徑回 JSON 404，不要落到前端頁面。
 	api.HandleFunc("/admin/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "找不到 API")
 	})
-	mux.Handle("/admin/api/", authSvc.RequireUser(api))
+	// 順序：登入 → 權限（規格 §3.2）。
+	mux.Handle("/admin/api/", middleware.Chain(api,
+		authSvc.RequireUser,
+		rbac.Middleware(conn),
+	))
 
 	ui, err := webui.Handler(cfg.WebDevURL)
 	if err != nil {

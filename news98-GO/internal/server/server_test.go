@@ -208,3 +208,107 @@ func TestLoginRateLimit(t *testing.T) {
 		t.Errorf("got %d %v", code, body)
 	}
 }
+
+// seedRBAC 建立與 dev/seed.sql 相同的角色權限：admin 有 administrator 角色；
+// editor 只有 dashboard、auth.setting 與 content（/ads*、/programs*）。
+func (e *testEnv) seedRBAC(t *testing.T) (adminID, editorID int64) {
+	t.Helper()
+	adminID = e.addUser(t, "admin")
+	editorID = e.addUser(t, "editor")
+	_, err := e.db.Exec(`
+		INSERT INTO admin_roles (id, name, slug) VALUES (1, 'Administrator', 'administrator'), (2, '編輯', 'editor');
+		INSERT INTO admin_permissions (id, name, slug, http_method, http_path) VALUES
+			(1, 'All', '*', '', '*'),
+			(2, 'Dashboard', 'dashboard', 'GET', '/'),
+			(4, 'User setting', 'auth.setting', 'GET,PUT', '/auth/setting'),
+			(6, '內容', 'content', '', E'/ads*\r\n/programs*');
+		INSERT INTO admin_role_permissions (role_id, permission_id) VALUES (1, 1), (2, 2), (2, 4), (2, 6);
+		INSERT INTO admin_menu (id, parent_id, "order", title, icon, uri) VALUES
+			(1, 0, 1, '首頁', 'fa-bar-chart', '/'),
+			(2, 0, 2, '廣告', 'fa-adn', ''),
+			(3, 2, 3, '大廳廣告', 'fa-image', 'ads?type=boot'),
+			(8, 0, 8, '設定', 'fa-cog', 'setting'),
+			(9, 0, 9, 'Admin', 'fa-tasks', ''),
+			(10, 9, 10, 'Users', 'fa-users', 'auth/users'),
+			(20, 0, 20, '空群組', 'fa-x', '');
+		INSERT INTO admin_role_menu (role_id, menu_id) VALUES (1, 9), (1, 8);
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(`INSERT INTO admin_role_users (role_id, user_id) VALUES (1, $1), (2, $2)`, adminID, editorID); err != nil {
+		t.Fatal(err)
+	}
+	return adminID, editorID
+}
+
+func menuTitles(items []any) []string {
+	var out []string
+	for _, it := range items {
+		m := it.(map[string]any)
+		out = append(out, m["title"].(string))
+		out = append(out, menuTitles(m["children"].([]any))...)
+	}
+	return out
+}
+
+func TestMeMenuByRole(t *testing.T) {
+	e := newTestEnv(t)
+	e.seedRBAC(t)
+
+	_, admin := e.do(t, e.login(t, "admin"), "GET", "/admin/api/auth/me", "")
+	if admin["is_administrator"] != true {
+		t.Errorf("admin is_administrator = %v", admin["is_administrator"])
+	}
+	if got := strings.Join(menuTitles(admin["menu"].([]any)), ","); got != "首頁,廣告,大廳廣告,設定,Admin,Users" {
+		t.Errorf("admin menu = %s", got)
+	}
+
+	_, editor := e.do(t, e.login(t, "editor"), "GET", "/admin/api/auth/me", "")
+	if editor["is_administrator"] != false {
+		t.Errorf("editor is_administrator = %v", editor["is_administrator"])
+	}
+	// 綁定 administrator 的「設定」「Admin」看不到；沒有子項目的空群組不顯示。
+	if got := strings.Join(menuTitles(editor["menu"].([]any)), ","); got != "首頁,廣告,大廳廣告" {
+		t.Errorf("editor menu = %s", got)
+	}
+	roles := editor["roles"].([]any)
+	if len(roles) != 1 || roles[0].(map[string]any)["slug"] != "editor" {
+		t.Errorf("editor roles = %v", roles)
+	}
+}
+
+func TestRBACMiddleware(t *testing.T) {
+	e := newTestEnv(t)
+	e.seedRBAC(t)
+	admin, editor := e.login(t, "admin"), e.login(t, "editor")
+
+	cases := []struct {
+		name   string
+		c      *http.Client
+		method string
+		path   string
+		want   int
+	}{
+		// 尚未實作的 API：通過權限檢查後回 404；沒有權限時先回 403。
+		{"editor can reach /ads*", editor, "GET", "/admin/api/ads", http.StatusNotFound},
+		{"editor can delete under /ads*", editor, "DELETE", "/admin/api/ads/3", http.StatusNotFound},
+		{"editor cannot reach users", editor, "GET", "/admin/api/auth/users", http.StatusForbidden},
+		{"editor cannot reach link", editor, "GET", "/admin/api/link", http.StatusForbidden},
+		{"admin reaches everything", admin, "GET", "/admin/api/auth/users", http.StatusNotFound},
+		// me 與 logout 不需要權限。
+		{"me is exempt", editor, "GET", "/admin/api/auth/me", http.StatusOK},
+	}
+	for _, c := range cases {
+		code, body := e.do(t, c.c, c.method, c.path, "")
+		if code != c.want {
+			t.Errorf("%s: %s %s = %d %v, want %d", c.name, c.method, c.path, code, body, c.want)
+		}
+	}
+
+	// 沒有任何角色的使用者：連 me 以外的 API 都是 403。
+	e.addUser(t, "nobody")
+	if code, _ := e.do(t, e.login(t, "nobody"), "GET", "/admin/api/ads", ""); code != http.StatusForbidden {
+		t.Errorf("user without roles: %d", code)
+	}
+}
