@@ -48,6 +48,10 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   } catch {
     throw new ApiError(0, "無法連線到伺服器，請檢查網路");
   }
+  if (res.status === 401 && !path.startsWith("/auth/login")) {
+    // session 過期或未登入：導向登入頁，登入後回到目前頁面。
+    redirectToLogin();
+  }
   if (!res.ok) {
     let message = res.statusText || `HTTP ${res.status}`;
     let fields: Record<string, string> = {};
@@ -76,4 +80,27 @@ export function toQueryString(params: Record<string, string | number | undefined
 export function errorMessage(e: unknown): string {
   if (e instanceof Error) return e.message;
   return String(e);
+}
+
+/** 後台的 basePath（next.config.ts）。手寫網址（window.location）時要加上。 */
+export const BASE_PATH = "/admin";
+
+/** 導向登入頁，帶上目前頁面（不含 basePath）作為登入後的返回位置。 */
+export function redirectToLogin() {
+  if (typeof window === "undefined") return;
+  const { pathname, search } = window.location;
+  if (pathname.startsWith(`${BASE_PATH}/login`)) return;
+  const current = pathname.slice(BASE_PATH.length) + search;
+  // api() 不在 React 元件內，拿不到 router；整頁導向也順便清掉所有已載入的資料。
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  window.location.assign(`${BASE_PATH}/login/${toQueryString({ next: current })}`);
+}
+
+/**
+ * 檢查登入後的返回位置：只接受站內的相對路徑，避免被利用來導向其他網站（open redirect）。
+ * 回傳不含 basePath 的路徑。
+ */
+export function safeNextPath(next: string | null | undefined): string {
+  if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\")) return "/";
+  return next;
 }
