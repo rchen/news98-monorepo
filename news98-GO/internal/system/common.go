@@ -59,6 +59,13 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+p+"permissions/{id}", h.getPermission)
 	mux.HandleFunc("PUT "+p+"permissions/{id}", h.updatePermission)
 	mux.HandleFunc("DELETE "+p+"permissions/{id}", h.deletePermissions)
+
+	mux.HandleFunc("GET "+p+"menu", h.listMenu)
+	mux.HandleFunc("POST "+p+"menu", h.createMenu)
+	mux.HandleFunc("PUT "+p+"menu", h.reorderMenu)
+	mux.HandleFunc("GET "+p+"menu/{id}/edit", h.editMenu)
+	mux.HandleFunc("PUT "+p+"menu/{id}", h.updateMenu)
+	mux.HandleFunc("DELETE "+p+"menu/{id}", h.deleteMenu)
 }
 
 func now() time.Time { return time.Now().UTC().Truncate(time.Second) }

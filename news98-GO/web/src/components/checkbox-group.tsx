@@ -33,7 +33,7 @@ export function CheckboxGroup({
       id={id}
       role="group"
       className={cn(
-        "grid gap-x-4 gap-y-2 rounded-lg border p-3 sm:grid-cols-2",
+        "grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-x-4 gap-y-2 rounded-lg border p-3",
         invalid && "border-destructive",
         className,
       )}

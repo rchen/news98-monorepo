@@ -11,15 +11,16 @@ import { api, errorMessage } from "@/lib/api";
  *
  *   const remove = useDelete("/auth/users", list.reload);
  *   await remove([row.id], row.username);
+ *   await remove([row.id], row.title, "底下的項目也會一起刪除。");
  */
 export function useDelete(basePath: string, onDone?: () => void) {
   const confirm = useConfirm();
   return useCallback(
-    async (ids: (string | number)[], label?: string): Promise<boolean> => {
+    async (ids: (string | number)[], label?: string, description = "刪除後無法復原。"): Promise<boolean> => {
       if (ids.length === 0) return false;
       const title =
         ids.length > 1 ? `確定刪除選取的 ${ids.length} 筆資料？` : `確定刪除${label ? `「${label}」` : "這筆資料"}？`;
-      const ok = await confirm({ title, description: "刪除後無法復原。", confirmLabel: "刪除", destructive: true });
+      const ok = await confirm({ title, description, confirmLabel: "刪除", destructive: true });
       if (!ok) return false;
       try {
         await api(`${basePath}/${ids.join(",")}`, { method: "DELETE" });

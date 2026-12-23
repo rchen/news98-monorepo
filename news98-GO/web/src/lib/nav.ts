@@ -72,6 +72,11 @@ const ICONS: Record<string, LucideIcon> = {
   "fa-tags": TagIcon,
 };
 
+/** 選單管理頁的圖示選項：每個 lucide 圖示取第一個對應的 Font Awesome 名稱。 */
+export const MENU_ICONS: { name: string; icon: LucideIcon }[] = Object.entries(ICONS)
+  .filter(([, icon], i, all) => all.findIndex(([, x]) => x === icon) === i)
+  .map(([name, icon]) => ({ name, icon }));
+
 /** Font Awesome 名稱（可能帶 "fa " 前綴或多個 class）對應到 lucide 圖示。 */
 export function menuIcon(fa: string): LucideIcon {
   for (const cls of fa.split(/\s+/)) {
