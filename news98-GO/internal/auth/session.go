@@ -38,6 +38,8 @@ type Session struct {
 	UserID    int64
 	Remember  bool
 	ExpiresAt time.Time
+	// Renewed 表示這次 Lookup 延長了期限（「記住我」的 cookie 需要跟著更新期限）。
+	Renewed bool
 }
 
 // SessionStore 讀寫 go_admin_sessions。
@@ -127,6 +129,7 @@ func (s *SessionStore) Lookup(ctx context.Context, token string) (Session, User,
 
 	if now.Sub(lastSeen) >= touchInterval {
 		sess.ExpiresAt = now.Add(timeout(sess.Remember))
+		sess.Renewed = true
 		if _, err := s.DB.ExecContext(ctx,
 			`UPDATE go_admin_sessions SET last_seen_at = $1, expires_at = $2 WHERE id = $3`,
 			now, sess.ExpiresAt, sess.ID); err != nil {

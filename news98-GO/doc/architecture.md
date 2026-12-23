@@ -57,7 +57,7 @@ web/  ── pnpm build ──▶  web/out/  ── 複製 ──▶  internal/w
 | D3 | 不用 ORM，SQL 手寫並集中在各模組的 `store.go` | 要精準對應既有 schema（包含奇怪的欄位與型別），手寫最清楚 |
 | D4 | 前端 Next.js 靜態匯出，所有資料在瀏覽器端用 `fetch` 取得 | 靜態匯出才能打包進 Go，不需要 Node.js 服務 |
 | D5 | 需要 ID 的頁面用 query string（`/admin/ads/edit/?id=3`） | 靜態匯出不支援執行期才知道的動態路由 |
-| D6 | 認證：伺服器端 session，存在新資料表 `go_admin_sessions`；cookie `HttpOnly`、`Secure`（正式環境）、`SameSite=Lax`，路徑 `/admin` | 可以登出、強制失效；不依賴 Laravel 的 session |
+| D6 | 認證：伺服器端 session，存在新資料表 `go_admin_sessions`；cookie `HttpOnly`、`Secure`（正式環境）、`SameSite=Lax`，路徑 `/admin` 。Cookie 名稱 `news98_admin_session`；未勾「記住我」為瀏覽器 session cookie，伺服器端閒置 2 小時失效；勾選時 30 天，期限隨使用延長（cookie 一併更新）。登入失敗次數以記憶體計數限制（`TRUST_PROXY=true` 時以 `X-Forwarded-For` 判斷 IP） | 可以登出、強制失效；不依賴 Laravel 的 session |
 | D7 | CSRF：同源 + `SameSite=Lax` cookie，另外要求所有非 GET 的 API 請求帶 `X-Requested-With` header | 跨站表單無法自訂 header；不需要另外發 token |
 | D8 | 帳號與權限沿用 laravel-admin 的 `admin_*` 資料表與比對規則 | 現有帳號密碼直接可用（bcrypt `$2y$` 相容）；過渡期間兩邊權限一致 |
 | D9 | API 為 JSON；錯誤格式 `{"error": "..."}`；表單驗證錯誤 `{"error": "...", "fields": {"title": "必填"}}` | 前端統一處理 |

@@ -33,8 +33,8 @@
 
 API：
 
-- [ ] `POST /admin/api/auth/login`（username、password、remember）→ 設定 session cookie
-- [ ] `POST /admin/api/auth/logout`
+- [x] `POST /admin/api/auth/login`（username、password、remember）→ 設定 session cookie；帳號不分大小寫；失敗次數限制（同 IP + 帳號 15 分鐘 5 次、同 IP 20 次）
+- [x] `POST /admin/api/auth/logout`
 - [ ] `GET /admin/api/auth/me`：目前使用者、角色、可見選單
 - [ ] `PUT /admin/api/auth/setting`：改名稱、頭像、密碼（需確認密碼）
 - [x] bcrypt 驗證現有 `$2y$` 密碼；session 存 token 的 SHA-256，閒置 2 小時失效（記住我：30 天），滑動延長

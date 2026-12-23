@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"time"
 
+	"news98-go/internal/auth"
 	"news98-go/internal/config"
 	"news98-go/internal/httpx"
 	"news98-go/internal/middleware"
@@ -34,10 +35,21 @@ func New(cfg config.Config, version string, conn *sql.DB) (http.Handler, error) 
 		}
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "version": version, "database": "ok"})
 	})
+	authSvc := auth.NewService(conn, cfg.IsProduction(), cfg.TrustProxy)
+	mux.HandleFunc("POST /admin/api/auth/login", authSvc.Login)
+
+	// 其餘 API 都需要登入。
+	api := http.NewServeMux()
+	api.HandleFunc("POST /admin/api/auth/logout", authSvc.Logout)
+	api.HandleFunc("GET /admin/api/auth/me", func(w http.ResponseWriter, r *http.Request) {
+		u, _ := auth.UserFrom(r.Context())
+		httpx.JSON(w, http.StatusOK, map[string]any{"user": u.JSON()})
+	})
 	// 未定義的 API 路徑回 JSON 404，不要落到前端頁面。
-	mux.HandleFunc("/admin/api/", func(w http.ResponseWriter, r *http.Request) {
+	api.HandleFunc("/admin/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "找不到 API")
 	})
+	mux.Handle("/admin/api/", authSvc.RequireUser(api))
 
 	ui, err := webui.Handler(cfg.WebDevURL)
 	if err != nil {

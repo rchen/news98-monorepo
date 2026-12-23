@@ -30,6 +30,9 @@ type Config struct {
 	// UploadRoot 是上傳檔案的根目錄，對應 Laravel 的 storage/app/public/images。
 	// 環境變數 UPLOAD_ROOT，預設 storage/images（相對於工作目錄）。
 	UploadRoot string
+	// TrustProxy 為 true 時，以 X-Forwarded-For / X-Real-IP 判斷用戶端 IP（服務放在 nginx 等反向代理後面時設定）。
+	// 用於登入次數限制與操作紀錄。環境變數 TRUST_PROXY，預設 false。
+	TrustProxy bool
 	// DB 是 PostgreSQL 連線設定。
 	DB DB
 	// Firebase 是 Realtime Database 設定；兩個值都設定時才啟用同步。
@@ -114,6 +117,13 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("GOOGLE_APPLICATION_CREDENTIALS and GOOGLE_APPLICATION_URL must be set together")
 	}
 
+	if v := os.Getenv("TRUST_PROXY"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return Config{}, fmt.Errorf("TRUST_PROXY: invalid boolean %q", v)
+		}
+		cfg.TrustProxy = b
+	}
 	if v := os.Getenv("DB_AUTO_MIGRATE"); v != "" {
 		b, err := strconv.ParseBool(v)
 		if err != nil {

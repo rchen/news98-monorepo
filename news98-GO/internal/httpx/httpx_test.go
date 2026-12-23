@@ -124,3 +124,20 @@ func TestInternalErrorHidesDetails(t *testing.T) {
 type errSecret struct{}
 
 func (errSecret) Error() string { return "secret dsn password" }
+
+func TestClientIP(t *testing.T) {
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r.RemoteAddr = "10.0.0.1:5555"
+	r.Header.Set("X-Forwarded-For", "203.0.113.9, 10.0.0.1")
+	if got := ClientIP(r, false); got != "10.0.0.1" {
+		t.Errorf("untrusted proxy: %q", got)
+	}
+	if got := ClientIP(r, true); got != "203.0.113.9" {
+		t.Errorf("trusted proxy: %q", got)
+	}
+	r.Header.Set("X-Forwarded-For", "not-an-ip")
+	r.Header.Set("X-Real-IP", "198.51.100.7")
+	if got := ClientIP(r, true); got != "198.51.100.7" {
+		t.Errorf("X-Real-IP fallback: %q", got)
+	}
+}
