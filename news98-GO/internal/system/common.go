@@ -43,6 +43,14 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+p+"users/{id}/edit", h.editUser)
 	mux.HandleFunc("PUT "+p+"users/{id}", h.updateUser)
 	mux.HandleFunc("DELETE "+p+"users/{id}", h.deleteUsers)
+
+	mux.HandleFunc("GET "+p+"roles", h.listRoles)
+	mux.HandleFunc("GET "+p+"roles/create", h.roleOptions)
+	mux.HandleFunc("POST "+p+"roles", h.createRole)
+	mux.HandleFunc("GET "+p+"roles/{id}", h.getRole)
+	mux.HandleFunc("GET "+p+"roles/{id}/edit", h.editRole)
+	mux.HandleFunc("PUT "+p+"roles/{id}", h.updateRole)
+	mux.HandleFunc("DELETE "+p+"roles/{id}", h.deleteRoles)
 }
 
 func now() time.Time { return time.Now().UTC().Truncate(time.Second) }
