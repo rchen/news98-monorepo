@@ -11,3 +11,4 @@ web/out/
 internal/webui/dist/*
 !internal/webui/dist/.gitkeep
 **/.DS_Store
+storage/

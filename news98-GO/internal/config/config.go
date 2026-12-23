@@ -6,6 +6,13 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
+)
+
+// 執行環境（APP_ENV）。
+const (
+	EnvLocal      = "local"
+	EnvProduction = "production"
 )
 
 type Config struct {
@@ -14,9 +21,34 @@ type Config struct {
 	// WebDevURL 設定時（例如 "http://localhost:3000"），/admin/ 的前端頁面改為反向代理到
 	// `pnpm dev`，方便開發時熱更新；未設定時使用打包進執行檔的靜態檔。環境變數 WEB_DEV_URL。
 	WebDevURL string
+	// Env 是執行環境，local 或 production。環境變數 APP_ENV，預設 local。
+	// production 時 session cookie 會加上 Secure。
+	Env string
+	// AppURL 是對外網址（不含結尾斜線），用來產生圖片等公開網址，
+	// 規則與 Laravel 相同：{APP_URL}/storage/images/{path}。環境變數 APP_URL，預設 http://localhost:8080。
+	AppURL string
+	// UploadRoot 是上傳檔案的根目錄，對應 Laravel 的 storage/app/public/images。
+	// 環境變數 UPLOAD_ROOT，預設 storage/images（相對於工作目錄）。
+	UploadRoot string
 	// DB 是 PostgreSQL 連線設定。
 	DB DB
+	// Firebase 是 Realtime Database 設定；兩個值都設定時才啟用同步。
+	Firebase Firebase
 }
+
+// IsProduction 回傳是否為正式環境。
+func (c Config) IsProduction() bool { return c.Env == EnvProduction }
+
+// Firebase 是 Firebase Realtime Database 設定，環境變數名稱沿用 Laravel。
+type Firebase struct {
+	// CredentialsFile 是 service account JSON 檔的路徑。GOOGLE_APPLICATION_CREDENTIALS。
+	CredentialsFile string
+	// DatabaseURL 是 Realtime Database 網址。GOOGLE_APPLICATION_URL。
+	DatabaseURL string
+}
+
+// Enabled 回傳是否已設定 Firebase；未設定時略過同步（本機開發用）。
+func (f Firebase) Enabled() bool { return f.CredentialsFile != "" && f.DatabaseURL != "" }
 
 // DB 是 PostgreSQL 連線設定，環境變數名稱沿用 Laravel 的 DB_*。
 type DB struct {
@@ -46,8 +78,15 @@ func (d DB) URL() string {
 
 func Load() (Config, error) {
 	cfg := Config{
-		Addr:      getenv("ADDR", ":8080"),
-		WebDevURL: os.Getenv("WEB_DEV_URL"),
+		Addr:       getenv("ADDR", ":8080"),
+		WebDevURL:  os.Getenv("WEB_DEV_URL"),
+		Env:        getenv("APP_ENV", EnvLocal),
+		AppURL:     strings.TrimRight(getenv("APP_URL", "http://localhost:8080"), "/"),
+		UploadRoot: getenv("UPLOAD_ROOT", "storage/images"),
+		Firebase: Firebase{
+			CredentialsFile: os.Getenv("GOOGLE_APPLICATION_CREDENTIALS"),
+			DatabaseURL:     os.Getenv("GOOGLE_APPLICATION_URL"),
+		},
 		DB: DB{
 			Host:     getenv("DB_HOST", "localhost"),
 			Database: os.Getenv("DB_DATABASE"),
@@ -60,6 +99,16 @@ func Load() (Config, error) {
 		if _, err := url.Parse(cfg.WebDevURL); err != nil {
 			return Config{}, fmt.Errorf("WEB_DEV_URL: %w", err)
 		}
+	}
+
+	if cfg.Env != EnvLocal && cfg.Env != EnvProduction {
+		return Config{}, fmt.Errorf("APP_ENV: must be %q or %q, got %q", EnvLocal, EnvProduction, cfg.Env)
+	}
+	if u, err := url.Parse(cfg.AppURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return Config{}, fmt.Errorf("APP_URL: must be an absolute http(s) URL, got %q", cfg.AppURL)
+	}
+	if (cfg.Firebase.CredentialsFile == "") != (cfg.Firebase.DatabaseURL == "") {
+		return Config{}, fmt.Errorf("GOOGLE_APPLICATION_CREDENTIALS and GOOGLE_APPLICATION_URL must be set together")
 	}
 
 	port, err := strconv.Atoi(getenv("DB_PORT", "5432"))

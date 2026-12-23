@@ -48,3 +48,73 @@ func TestLoadInvalidPort(t *testing.T) {
 		t.Fatal("expected error for invalid DB_PORT")
 	}
 }
+
+func setRequired(t *testing.T) {
+	t.Helper()
+	t.Setenv("DB_DATABASE", "news98")
+	t.Setenv("DB_USERNAME", "news98")
+}
+
+func TestLoadAppDefaults(t *testing.T) {
+	setRequired(t)
+	for _, k := range []string{"APP_ENV", "APP_URL", "UPLOAD_ROOT", "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_APPLICATION_URL"} {
+		t.Setenv(k, "")
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Env != EnvLocal || cfg.IsProduction() {
+		t.Errorf("Env = %q", cfg.Env)
+	}
+	if cfg.AppURL != "http://localhost:8080" {
+		t.Errorf("AppURL = %q", cfg.AppURL)
+	}
+	if cfg.UploadRoot != "storage/images" {
+		t.Errorf("UploadRoot = %q", cfg.UploadRoot)
+	}
+	if cfg.Firebase.Enabled() {
+		t.Error("Firebase should be disabled by default")
+	}
+}
+
+func TestLoadApp(t *testing.T) {
+	setRequired(t)
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("APP_URL", "https://appmg.news98.com.tw/")
+	t.Setenv("UPLOAD_ROOT", "/srv/news98/images")
+	t.Setenv("GOOGLE_APPLICATION_CREDENTIALS", "/etc/news98/firebase.json")
+	t.Setenv("GOOGLE_APPLICATION_URL", "https://example.firebaseio.com")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.IsProduction() {
+		t.Error("expected production")
+	}
+	if cfg.AppURL != "https://appmg.news98.com.tw" {
+		t.Errorf("AppURL should drop trailing slash, got %q", cfg.AppURL)
+	}
+	if cfg.UploadRoot != "/srv/news98/images" || !cfg.Firebase.Enabled() {
+		t.Errorf("cfg = %+v", cfg)
+	}
+}
+
+func TestLoadAppInvalid(t *testing.T) {
+	cases := map[string]map[string]string{
+		"bad env":          {"APP_ENV": "staging"},
+		"relative url":     {"APP_URL": "appmg.news98.com.tw"},
+		"firebase partial": {"GOOGLE_APPLICATION_CREDENTIALS": "/etc/firebase.json", "GOOGLE_APPLICATION_URL": ""},
+	}
+	for name, env := range cases {
+		t.Run(name, func(t *testing.T) {
+			setRequired(t)
+			for k, v := range env {
+				t.Setenv(k, v)
+			}
+			if _, err := Load(); err == nil {
+				t.Fatal("expected error")
+			}
+		})
+	}
+}

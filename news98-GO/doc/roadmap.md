@@ -15,7 +15,7 @@
 ## 階段 1：基礎建設
 
 - [x] DB 設定：`DB_HOST`、`DB_PORT`、`DB_DATABASE`、`DB_USERNAME`、`DB_PASSWORD`、`DB_SSLMODE`，並更新 `.env.example`
-- [ ] 其他設定：`APP_URL`、`APP_ENV`、`UPLOAD_ROOT`、`GOOGLE_APPLICATION_CREDENTIALS`、`GOOGLE_APPLICATION_URL`，並更新 `.env.example`
+- [x] 其他設定：`APP_URL`、`APP_ENV`、`UPLOAD_ROOT`、`GOOGLE_APPLICATION_CREDENTIALS`、`GOOGLE_APPLICATION_URL`，並更新 `.env.example`
 - [x] PostgreSQL 連線（pgx `stdlib`、`timezone=UTC`），啟動時 ping；`internal/db` 交易 helper（D14）
 - [x] Docker：`Dockerfile`（執行環境 `ubuntu:26.04`）、`compose.yaml`（`postgres:19` + 後台）、`make db-up` / `make docker`（D15）
 - [ ] 決定 Q8：與 Laravel 共用資料的方式、MySQL → PostgreSQL 型別對應

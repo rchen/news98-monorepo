@@ -18,3 +18,6 @@
 !.env.example
 
 .DS_Store
+
+# 本機上傳的檔案（UPLOAD_ROOT 預設值）
+/storage/
