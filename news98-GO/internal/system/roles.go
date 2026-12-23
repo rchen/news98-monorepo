@@ -41,7 +41,7 @@ func (h *Handler) listRoles(w http.ResponseWriter, r *http.Request) {
 	where, args := "", []any{}
 	if kw := strings.TrimSpace(r.URL.Query().Get("q")); kw != "" {
 		where = `WHERE slug ILIKE $1 OR name ILIKE $1`
-		args = append(args, "%"+escapeLike(kw)+"%")
+		args = append(args, "%"+httpx.EscapeLike(kw)+"%")
 	}
 	var total int
 	if err := h.DB.QueryRowContext(r.Context(), `SELECT count(*) FROM admin_roles `+where, args...).Scan(&total); err != nil {

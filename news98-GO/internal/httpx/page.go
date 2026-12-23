@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // PerPageOptions 是允許的每頁筆數，與 laravel-admin 相同。
@@ -96,4 +97,11 @@ func NewPaged[T any](data []T, total int, q PageQuery) Paged[T] {
 		data = []T{}
 	}
 	return Paged[T]{Data: data, Total: total, Page: q.Page, PerPage: q.PerPage}
+}
+
+// EscapeLike 跳脫 LIKE / ILIKE 的萬用字元（PostgreSQL 預設的跳脫字元是反斜線），用於「部分符合」的搜尋：
+//
+//	args = append(args, "%"+httpx.EscapeLike(keyword)+"%")
+func EscapeLike(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }

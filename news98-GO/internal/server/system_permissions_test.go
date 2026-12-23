@@ -67,7 +67,7 @@ func TestPermissionsCRUD(t *testing.T) {
 	// 新的權限立即生效：給 editor 後可以進入 /link
 	editor := e.login(t, "editor")
 	e.db.Exec(`INSERT INTO admin_user_permissions (user_id, permission_id) VALUES ($1, $2)`, editorID, id)
-	if code, _ := e.do(t, editor, "GET", "/admin/api/link", ""); code != 404 { // 通過權限，API 尚未實作
+	if code, _ := e.do(t, editor, "GET", "/admin/api/link", ""); code != 200 {
 		t.Errorf("new permission not applied: %d", code)
 	}
 

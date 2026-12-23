@@ -19,18 +19,21 @@ const adminHash = "$2y$10$kQBTX6po6c1cFg7tXWbaLONuLyaCYpU/83QEc9z880wAxya0gbXBO"
 type testEnv struct {
 	srv *httptest.Server
 	db  *sql.DB
+	// uploads 是這個測試的 UPLOAD_ROOT（暫存目錄）。
+	uploads string
 }
 
 func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
 	db := dbtest.New(t)
-	h, err := New(config.Config{}, "test", db)
+	uploads := t.TempDir()
+	h, err := New(config.Config{UploadRoot: uploads, AppURL: "http://app.test"}, "test", db)
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return &testEnv{srv: srv, db: db}
+	return &testEnv{srv: srv, db: db, uploads: uploads}
 }
 
 // client 回傳有 cookie jar、不跟隨轉址的 client。

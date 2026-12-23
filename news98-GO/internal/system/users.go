@@ -46,7 +46,7 @@ func (h *Handler) listUsers(w http.ResponseWriter, r *http.Request) {
 	where, args := "", []any{}
 	if keyword != "" {
 		where = `WHERE username ILIKE $1 OR name ILIKE $1`
-		args = append(args, "%"+escapeLike(keyword)+"%")
+		args = append(args, "%"+httpx.EscapeLike(keyword)+"%")
 	}
 
 	var total int

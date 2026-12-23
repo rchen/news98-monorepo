@@ -7,7 +7,7 @@
 #   make test      Go 測試 + 前端 lint
 #   make db-up     啟動本機 PostgreSQL（docker compose）
 #   make migrate   套用 schema migration（internal/migrate/sql/）
-#   make db-seed   清空並寫入本機測試資料（dev/seed.sql；帳號 admin / admin）
+#   make db-seed   清空並寫入本機測試資料（dev/seed.sql；帳號 admin / admin），並把 dev/images/ 複製到 UPLOAD_ROOT
 #   make db-down   停止本機 PostgreSQL（保留資料）
 #   make docker    建置 Docker 映像檔 news98-admin:$(VERSION)
 #
@@ -21,6 +21,8 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 PKGS    := ./cmd/... ./internal/...
 DIST    := internal/webui/dist
+# 上傳圖片的目錄；.env 有設定 UPLOAD_ROOT 時以 .env 為準。
+UPLOAD_ROOT ?= storage/images
 
 ifneq (,$(wildcard .env))
 include .env
@@ -61,6 +63,8 @@ migrate:
 
 db-seed: migrate
 	docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < dev/seed.sql
+	mkdir -p $(UPLOAD_ROOT)
+	cp -Rn dev/images/. $(UPLOAD_ROOT)/
 
 db-down:
 	docker compose stop db

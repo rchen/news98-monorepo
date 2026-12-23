@@ -67,7 +67,7 @@ func (h *Handler) listLogs(w http.ResponseWriter, r *http.Request) {
 		add("l.method = ?", m)
 	}
 	if p := strings.TrimSpace(v.Get("path")); p != "" {
-		add("l.path ILIKE ?", "%"+escapeLike(p)+"%")
+		add("l.path ILIKE ?", "%"+httpx.EscapeLike(p)+"%")
 	}
 	if ip := strings.TrimSpace(v.Get("ip")); ip != "" {
 		add("l.ip = ?", ip)

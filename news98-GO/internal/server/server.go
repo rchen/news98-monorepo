@@ -18,6 +18,7 @@ import (
 	"news98-go/internal/config"
 	"news98-go/internal/home"
 	"news98-go/internal/httpx"
+	"news98-go/internal/link"
 	"news98-go/internal/middleware"
 	"news98-go/internal/oplog"
 	"news98-go/internal/rbac"
@@ -55,6 +56,7 @@ func New(cfg config.Config, version string, conn *sql.DB) (http.Handler, error) 
 	api.HandleFunc("PUT /admin/api/auth/setting", authSvc.UpdateSetting)
 	(&system.Handler{DB: conn}).Register(api)
 	(&setting.Handler{DB: conn}).Register(api)
+	(&link.Handler{DB: conn, Uploads: uploads}).Register(api)
 	// 未定義的 API 路徑回 JSON 404，不要落到前端頁面。
 	api.HandleFunc("/admin/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "找不到 API")

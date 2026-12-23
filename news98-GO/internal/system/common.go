@@ -254,11 +254,6 @@ func orEmpty[T any](s []T) []T {
 	return s
 }
 
-// escapeLike 跳脫 LIKE / ILIKE 的萬用字元（PostgreSQL 預設跳脫字元是反斜線）。
-func escapeLike(s string) string {
-	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
-}
-
 // itoa 用於 LIMIT / OFFSET（值來自 httpx.ParsePage，已是合法整數）。
 func itoa(n int) string { return strconv.Itoa(n) }
 
