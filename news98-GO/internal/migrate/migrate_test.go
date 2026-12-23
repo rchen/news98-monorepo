@@ -53,3 +53,44 @@ func TestVersionsAreSorted(t *testing.T) {
 		}
 	}
 }
+
+// D17：自動編號從 1,000,000,000 起算，同時可以寫入 MySQL 同步過來的指定 id。
+func TestBaselineIdentity(t *testing.T) {
+	db := dbtest.New(t)
+	ctx := context.Background()
+
+	var synced, generated int64
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO ads (id, image, start_datetime, end_datetime)
+		VALUES (5, 'ad/a.png', '2026-12-01 00:00:00', '2026-12-31 00:00:00')
+		RETURNING id`).Scan(&synced); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO ads (image, start_datetime, end_datetime)
+		VALUES ('ad/b.png', '2026-12-01 00:00:00', '2026-12-31 00:00:00')
+		RETURNING id`).Scan(&generated); err != nil {
+		t.Fatal(err)
+	}
+	if synced != 5 || generated != 1_000_000_000 {
+		t.Errorf("ids = %d, %d; want 5, 1000000000", synced, generated)
+	}
+
+	var isDelete bool
+	var adType int
+	if err := db.QueryRowContext(ctx, `SELECT is_delete, type FROM ads WHERE id = 5`).Scan(&isDelete, &adType); err != nil {
+		t.Fatal(err)
+	}
+	if isDelete || adType != 1 {
+		t.Errorf("defaults: is_delete=%v type=%d", isDelete, adType)
+	}
+}
+
+func TestBaselineForeignKey(t *testing.T) {
+	db := dbtest.New(t)
+	_, err := db.ExecContext(context.Background(), `
+		INSERT INTO programlists (weekday_id, title, emcee, image) VALUES (999, 't', 'e', '')`)
+	if err == nil {
+		t.Fatal("programlists.weekday_id should reference programlist_weekdays")
+	}
+}

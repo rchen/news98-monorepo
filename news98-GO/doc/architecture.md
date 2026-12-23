@@ -101,7 +101,7 @@ web/src/lib/api.ts         API 呼叫
 
 | # | 問題 | 影響 |
 | --- | --- | --- |
-| Q1 | 舊版「固定週節目表」與「節目時段」是否還要搬？App 是否仍呼叫 `/api/programlist`、`/api/programlist_weekdays`？ | Roadmap 第 6 階段是否執行 |
+| Q1 | 舊版「固定週節目表」與「節目時段」是否還要搬？App 是否仍呼叫 `/api/programlist`、`/api/programlist_weekdays`？ | Roadmap 階段 7 是否執行 |
 | Q2 | Go 後台和 Laravel 後台要並行多久？Go 是否之後也要接手 App 用的 `/api/*`？ | 過渡期的快取與排程分工 |
 | Q3 | 部署位置：同一台 GCE 主機、同一個網域的 `/admin`？ | 圖片目錄是否能直接存取、反向代理設定 |
 | Q4 | 正式站的 `admin_menu`、角色與權限資料 | 選單與權限是否要沿用 DB 設定，或改成寫死在前端 |

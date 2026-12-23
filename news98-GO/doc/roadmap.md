@@ -19,7 +19,7 @@
 - [x] PostgreSQL 連線（pgx `stdlib`、`timezone=UTC`），啟動時 ping；`internal/db` 交易 helper（D14）
 - [x] Docker：`Dockerfile`（執行環境 `ubuntu:26.04`）、`compose.yaml`（`postgres:19` + 後台）、`make db-up` / `make docker`（D15）
 - [x] 決定 Q8：過渡期雙向同步；型別對應與 ID 規則見 D17、D18
-- [ ] PostgreSQL 版的 baseline schema（D17）；資料搬移與同步移到階段 8
+- [x] PostgreSQL 版的 baseline schema（D17，`internal/migrate/sql/20261223_00_baseline.sql`）；資料搬移與同步移到階段 8
 - [x] 時區 helper：UTC ↔ `Asia/Taipei`、「台灣時間週日 00:00 起算的週」計算（規格 §9）
 - [x] Migration 機制：`internal/migrate`（embed SQL、advisory lock、`news98-admin migrate`、`DB_AUTO_MIGRATE`）與 `go_admin_sessions`（D6、D16）
 - [x] `internal/httpx`：JSON 回應、錯誤格式（D9）、分頁 / 排序參數（D10）、表單驗證錯誤
