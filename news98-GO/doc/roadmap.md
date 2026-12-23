@@ -67,7 +67,7 @@ API：
 - [x] ~~設定儲存後處理 Laravel 的 `settings.all` 快取~~：Go 寫入的是 PostgreSQL，要等同步到 MySQL 後才和 Laravel 有關，移到階段 8（Q9）
 - [x] 上傳模組：存到 `UPLOAD_ROOT/<目錄>/`、`md5` 唯一檔名、限制圖片類型（依內容判斷）與大小 5 MB、產生 `{APP_URL}/storage/images/{path}` 網址（規格 §10）；Go 也提供 `GET /storage/images/`
 - [x] 前端圖片上傳元件（預覽、替換、刪除）
-- [ ] 個人設定的頭像上傳（`PUT /admin/api/auth/setting` 加上 `avatar`，頂部列顯示頭像）
+- [x] 個人設定的頭像上傳（`PUT /admin/api/auth/setting` 加上 `avatar`，頂部列顯示頭像）：multipart 時可附 `avatar` 檔案或 `avatar_remove=1`，存在 `images/`，更換或移除時刪除舊檔；API 的 `avatar` 一律回傳網址（laravel-admin 留下的外部網址原樣輸出）
 - [x] 連結 `/admin/link/`：列表（名稱、圖片、連結、排序；預設依排序）、新增（預設排序為最大值 + 1）、編輯、硬刪除（含圖片檔）、批次刪除（規格 §7.6）
 
 ## 階段 5：廣告（規格 §7.2）

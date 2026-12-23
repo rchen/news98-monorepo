@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"news98-go/internal/httpx"
+	"news98-go/internal/upload"
 )
 
 // CookieName 是 session cookie 的名稱；Path 限定在 /admin。
@@ -25,6 +26,8 @@ type Service struct {
 	SecureCookie bool
 	// TrustProxy 見 config.Config.TrustProxy。
 	TrustProxy bool
+	// Uploads 是頭像的儲存位置（個人設定上傳頭像、產生頭像網址）。
+	Uploads *upload.Store
 
 	// 失敗次數限制：同一 IP + 帳號 15 分鐘內 5 次；同一 IP 15 分鐘內 20 次。
 	userLimiter *Limiter
@@ -93,7 +96,7 @@ func (s *Service) RequireUser(next http.Handler) http.Handler {
 	})
 }
 
-// UserJSON 是回應中的使用者資料。
+// UserJSON 是回應中的使用者資料。avatar 是頭像的網址（沒有頭像時為空字串）。
 type UserJSON struct {
 	ID       int64  `json:"id"`
 	Username string `json:"username"`
@@ -101,8 +104,21 @@ type UserJSON struct {
 	Avatar   string `json:"avatar"`
 }
 
-func (u User) JSON() UserJSON {
-	return UserJSON{ID: u.ID, Username: u.Username, Name: u.Name, Avatar: u.Avatar}
+// JSON 轉成回應格式；avatarURL 把 DB 存的頭像路徑轉成網址（upload.Store.PreviewURL），nil 時原樣輸出。
+func (u User) JSON(avatarURL func(string) string) UserJSON {
+	avatar := u.Avatar
+	if avatarURL != nil {
+		avatar = avatarURL(avatar)
+	}
+	return UserJSON{ID: u.ID, Username: u.Username, Name: u.Name, Avatar: avatar}
+}
+
+// userJSON 用 Service 的上傳設定產生頭像網址。
+func (s *Service) userJSON(u User) UserJSON {
+	if s.Uploads == nil {
+		return u.JSON(nil)
+	}
+	return u.JSON(s.Uploads.PreviewURL)
 }
 
 type loginRequest struct {
@@ -172,7 +188,7 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	s.setCookie(w, token, sess)
 	slog.InfoContext(r.Context(), "login", "user_id", user.ID, "username", user.Username, "ip", ip)
-	httpx.JSON(w, http.StatusOK, map[string]any{"user": user.JSON()})
+	httpx.JSON(w, http.StatusOK, map[string]any{"user": s.userJSON(user)})
 }
 
 // Logout 處理 POST /admin/api/auth/logout。

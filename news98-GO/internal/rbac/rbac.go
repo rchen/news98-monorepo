@@ -138,8 +138,8 @@ func Middleware(db *sql.DB) func(http.Handler) http.Handler {
 	}
 }
 
-// Me 處理 GET /admin/api/auth/me：目前使用者、角色與可見的選單。
-func Me(db *sql.DB) http.HandlerFunc {
+// Me 處理 GET /admin/api/auth/me：目前使用者、角色與可見的選單。avatarURL 把頭像路徑轉成網址。
+func Me(db *sql.DB, avatarURL func(string) string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user, _ := auth.UserFrom(r.Context())
 		access, _ := AccessFrom(r.Context())
@@ -153,7 +153,7 @@ func Me(db *sql.DB) http.HandlerFunc {
 			roles = []Role{}
 		}
 		httpx.JSON(w, http.StatusOK, map[string]any{
-			"user":             user.JSON(),
+			"user":             user.JSON(avatarURL),
 			"roles":            roles,
 			"is_administrator": access.IsAdministrator(),
 			"menu":             menu,

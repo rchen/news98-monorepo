@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { FormActions, FormField } from "@/components/form-field";
+import { appendImage, emptyImage, ImageUpload, type ImageValue } from "@/components/image-upload";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,13 +11,14 @@ import { Input } from "@/components/ui/input";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import { useAuth, type User } from "@/lib/auth";
 
-// 個人設定（規格 §3.1）：修改名稱與密碼。帳號不能改；頭像待階段 4 的上傳模組。
+// 個人設定（規格 §3.1）：修改名稱、頭像與密碼。帳號不能改。
 export default function SettingPage() {
   const { me, reload } = useAuth();
   const [name, setName] = useState(me.user.name);
   const [currentPassword, setCurrentPassword] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
+  const [avatar, setAvatar] = useState<ImageValue>(emptyImage);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
@@ -27,15 +29,14 @@ export default function SettingPage() {
     setSaving(true);
     setErrors({});
     try {
-      await api<{ user: User }>("/auth/setting", {
-        method: "PUT",
-        body: JSON.stringify({
-          name,
-          current_password: currentPassword,
-          password,
-          password_confirmation: confirmation,
-        }),
-      });
+      const form = new FormData();
+      form.append("name", name);
+      form.append("current_password", currentPassword);
+      form.append("password", password);
+      form.append("password_confirmation", confirmation);
+      appendImage(form, "avatar", avatar);
+      await api<{ user: User }>("/auth/setting", { method: "PUT", body: form });
+      setAvatar(emptyImage);
       setCurrentPassword("");
       setPassword("");
       setConfirmation("");
@@ -68,6 +69,16 @@ export default function SettingPage() {
                 maxLength={255}
                 onChange={(e) => setName(e.target.value)}
                 aria-invalid={!!errors.name}
+              />
+            </FormField>
+            <FormField label="頭像" htmlFor="avatar" description="顯示在右上角" error={errors.avatar}>
+              <ImageUpload
+                id="avatar"
+                current={me.user.avatar}
+                value={avatar}
+                onChange={setAvatar}
+                removable
+                invalid={!!errors.avatar}
               />
             </FormField>
           </CardContent>

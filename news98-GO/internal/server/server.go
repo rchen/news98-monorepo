@@ -44,6 +44,7 @@ func New(cfg config.Config, version string, conn *sql.DB) (http.Handler, error) 
 	})
 	authSvc := auth.NewService(conn, cfg.IsProduction(), cfg.TrustProxy)
 	uploads := upload.New(cfg.UploadRoot, cfg.AppURL)
+	authSvc.Uploads = uploads
 	mux.HandleFunc("POST /admin/api/auth/login", authSvc.Login)
 
 	// 其餘 API 都需要登入與權限。API 路徑 = laravel-admin 後台路徑加上 /api（見 rbac 套件說明），
@@ -51,7 +52,7 @@ func New(cfg config.Config, version string, conn *sql.DB) (http.Handler, error) 
 	api := http.NewServeMux()
 	api.HandleFunc("POST /admin/api/auth/logout", authSvc.Logout)
 	api.HandleFunc("GET /admin/api/{$}", home.Handler)
-	api.HandleFunc("GET /admin/api/auth/me", rbac.Me(conn))
+	api.HandleFunc("GET /admin/api/auth/me", rbac.Me(conn, uploads.PreviewURL))
 	api.HandleFunc("GET /admin/api/auth/setting", authSvc.GetSetting)
 	api.HandleFunc("PUT /admin/api/auth/setting", authSvc.UpdateSetting)
 	(&system.Handler{DB: conn}).Register(api)

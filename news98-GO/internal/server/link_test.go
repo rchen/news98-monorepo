@@ -23,8 +23,14 @@ func testPNG(t *testing.T) []byte {
 	return buf.Bytes()
 }
 
-// doForm 送出 multipart 表單（模擬前端的 FormData）；file 為 nil 時不附檔案。
+// doForm 送出 multipart 表單（模擬前端的 FormData），檔案欄位為 image；file 為 nil 時不附檔案。
 func (e *testEnv) doForm(t *testing.T, c *http.Client, method, path string, fields map[string]string, file []byte) (int, map[string]any) {
+	t.Helper()
+	return e.doFormFile(t, c, method, path, fields, "image", file)
+}
+
+// doFormFile 同 doForm，檔案欄位名稱為 fileField。
+func (e *testEnv) doFormFile(t *testing.T, c *http.Client, method, path string, fields map[string]string, fileField string, file []byte) (int, map[string]any) {
 	t.Helper()
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
@@ -32,7 +38,7 @@ func (e *testEnv) doForm(t *testing.T, c *http.Client, method, path string, fiel
 		mw.WriteField(k, v)
 	}
 	if file != nil {
-		fw, _ := mw.CreateFormFile("image", "pic.png")
+		fw, _ := mw.CreateFormFile(fileField, "pic.png")
 		fw.Write(file)
 	}
 	mw.Close()
