@@ -20,7 +20,7 @@
 - [x] Docker：`Dockerfile`（執行環境 `ubuntu:26.04`）、`compose.yaml`（`postgres:19` + 後台）、`make db-up` / `make docker`（D15）
 - [ ] 決定 Q8：與 Laravel 共用資料的方式、MySQL → PostgreSQL 型別對應
 - [ ] PostgreSQL 版的 baseline schema（依 Q8 從 Laravel 的 MySQL schema 轉換）與資料搬移腳本
-- [ ] 時區 helper：UTC ↔ `Asia/Taipei`、「台灣時間週日 00:00 起算的週」計算（規格 §9）
+- [x] 時區 helper：UTC ↔ `Asia/Taipei`、「台灣時間週日 00:00 起算的週」計算（規格 §9）
 - [ ] Migration 機制（只用於新增的表）：`go_admin_sessions`（D6）
 - [ ] `internal/httpx`：JSON 回應、錯誤格式（D9）、分頁 / 排序參數（D10）、表單驗證錯誤
 - [ ] Middleware：panic recover、request id、CSRF header 檢查（D7）
