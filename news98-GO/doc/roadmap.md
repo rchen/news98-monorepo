@@ -1,0 +1,117 @@
+# Roadmap
+
+依序進行，每個階段完成後才進下一個。完成一項就打勾。「規格」欄指 [laravel-admin-spec.md](laravel-admin-spec.md) 的章節；決策編號（D1…）與問題編號（Q1…）見 [architecture.md](architecture.md)。
+
+## 階段 0：專案骨架 ✅
+
+- [x] Go module、`cmd/admin` 進入點、graceful shutdown、`log/slog` 請求日誌
+- [x] `GET /admin/api/healthz`
+- [x] Next.js（App Router、TypeScript、Tailwind CSS 4）+ shadcn/ui 初始化
+- [x] 靜態匯出（`output: "export"`、`basePath: "/admin"`、`trailingSlash: true`）
+- [x] `go:embed` 打包前端，單一執行檔服務頁面與 API
+- [x] 開發模式：`WEB_DEV_URL` 反向代理到 `pnpm dev`
+- [x] `Makefile`（build、run、dev-api、dev-web、test）
+
+## 階段 1：基礎建設
+
+- [ ] 設定：`DB_HOST`、`DB_PORT`、`DB_DATABASE`、`DB_USERNAME`、`DB_PASSWORD`、`APP_URL`、`APP_ENV`、`UPLOAD_ROOT`、`GOOGLE_APPLICATION_CREDENTIALS`、`GOOGLE_APPLICATION_URL`，並更新 `.env.example`
+- [ ] MySQL 連線（`parseTime=true&loc=UTC`），啟動時 ping；`internal/db` 交易 helper
+- [ ] 時區 helper：UTC ↔ `Asia/Taipei`、「台灣時間週日 00:00 起算的週」計算（規格 §9）
+- [ ] Migration 機制（只用於新增的表）：`go_admin_sessions`（D6）
+- [ ] `internal/httpx`：JSON 回應、錯誤格式（D9）、分頁 / 排序參數（D10）、表單驗證錯誤
+- [ ] Middleware：panic recover、request id、CSRF header 檢查（D7）
+- [ ] 本機開發用 docker compose（MySQL，匯入正式站 schema 與測試資料）
+- [ ] 測試：handler 測試用 `httptest`；store 測試連測試用 DB
+- [ ] 前端共用：版面（側邊選單 + 頂部列）、資料表格（分頁、排序、篩選）、表單欄位、確認對話框、toast、載入與錯誤狀態
+
+## 階段 2：認證與權限（規格 §3）
+
+API：
+
+- [ ] `POST /admin/api/auth/login`（username、password、remember）→ 設定 session cookie
+- [ ] `POST /admin/api/auth/logout`
+- [ ] `GET /admin/api/auth/me`：目前使用者、角色、可見選單
+- [ ] `PUT /admin/api/auth/setting`：改名稱、頭像、密碼（需確認密碼）
+- [ ] bcrypt 驗證現有 `$2y$` 密碼
+- [ ] RBAC middleware：`administrator` 角色全通過；`http_method` + `http_path` 萬用字元比對（規格 §14.3）；不符回 403
+- [ ] 選單：讀 `admin_menu` 樹狀結構，依 `admin_role_menu` 過濾
+- [ ] 操作紀錄 middleware：寫入 `admin_operation_log`，遮蔽 `password` 類欄位
+
+前端：
+
+- [ ] `/admin/login/` 登入頁
+- [ ] 未登入時導向登入頁；403 頁
+- [ ] 側邊選單依 `me` 的選單資料產生
+- [ ] `/admin/auth/setting/` 個人設定
+
+驗收：現有帳號可登入；不同角色看到的選單與可進入的頁面與 laravel-admin 相同。
+
+## 階段 3：系統管理（規格 §7.8）
+
+- [ ] 管理員 `/admin/auth/users/`：列表、新增、編輯（角色、權限多選）、刪除
+- [ ] 角色 `/admin/auth/roles/`：CRUD、權限多選
+- [ ] 權限 `/admin/auth/permissions/`：CRUD（HTTP 方法多選、路徑多行）
+- [ ] 選單 `/admin/auth/menu/`：樹狀檢視、拖曳排序、新增 / 編輯 / 刪除、綁定角色
+- [ ] 操作紀錄 `/admin/auth/logs/`：列表、依使用者 / 方法 / 路徑 / IP 篩選、刪除
+
+## 階段 4：首頁、設定、連結
+
+- [ ] 首頁 `/admin/`：顯示 `News98.md`（規格 §7.1；決定檔案來源：embed 或 DB）
+- [ ] 設定 `/admin/setting/`：`source_url`、`ios_version`、`android_version`，必填、最長 255，upsert（規格 §7.7）
+- [ ] 設定儲存後處理 Laravel 的 `settings.all` 快取（規格 §12；依 Q2 決定作法）
+- [ ] 上傳模組：存到 `UPLOAD_ROOT/<目錄>/`、`md5` 唯一檔名、限制圖片類型與大小、產生 `{APP_URL}/storage/images/{path}` 網址（規格 §10）
+- [ ] 前端圖片上傳元件（預覽、替換、刪除）
+- [ ] 連結 `/admin/link/`：列表（名稱、圖片、連結、排序）、新增、編輯、硬刪除、批次刪除（規格 §7.6）
+
+## 階段 5：廣告（規格 §7.2）
+
+- [ ] `GET /admin/api/ads?type=boot|program|program_top`：未刪除、分頁、依起訖時間排序；未知 type 回 404
+- [ ] 新增 / 編輯：名稱必填；類型由 URL 決定（不用 session）；節目廣告的起訖時間固定 `1970-01-01 00:00:00`；其他類型驗證結束 > 開始
+- [ ] 軟刪除；刪除節目廣告時清除**所有**節目的 `ad_id`（修正規格 §13 #4）
+- [ ] 前端：`/admin/ads/?type=...`、`/admin/ads/edit/?id=...`、`/admin/ads/new/?type=...`；列表加上名稱欄
+- [ ] 確認 Q5（廣告時間的時區）
+
+## 階段 6：節目週曆（規格 §7.3、§11）
+
+API：
+
+- [ ] `GET /admin/api/programs?week=YYYY-MM-DD`：該週（台灣時間週日起）未刪除的節目
+- [ ] `GET /admin/api/programs/{id}`；`POST`、`PUT`、`DELETE`（軟刪除，回 JSON）
+- [ ] 儲存規則：日期 + 起訖時間（台灣時間）→ `start_dt`、`end_dt`（UTC）、跨午夜 +1 天、`during`、`pwdt_id`（規格 §7.3.3）
+- [ ] 驗證：名稱、日期、起訖時間必填；長度不可為 0；`ad_id` 必須是未刪除的節目廣告
+- [ ] 刪除圖片：只清 `image` 欄位（規格 §7.3.6）
+- [ ] `POST /admin/api/programs/copy-week`：複製上週到空白週（規格 §7.3.4），需登入（修正規格 §13 #2）
+- [ ] Excel 匯入（`id`、開始時間、名稱、主持人、Rundown）：不存在的 id 略過並回報
+- [ ] Excel 匯出：指定週，開始時間輸出台灣時間（修正規格 §13 #1）
+
+Firebase 與排程：
+
+- [ ] Firebase 連線（`GOOGLE_APPLICATION_CREDENTIALS`、`GOOGLE_APPLICATION_URL`）
+- [ ] 節目異動後寫 `config/program_updated_at`，並更新 `current_program`（規格 §11.1）
+- [ ] 每分鐘排程：找出目前播出的節目並更新 `current_program`（規格 §11.2）；可用環境變數關閉，避免與 Laravel 重複執行
+
+前端：
+
+- [ ] `/admin/programs/?week=...`：7 天 × 24 小時週曆，上一週 / 本週 / 下一週可任意移動（修正規格 §13 #3）
+- [ ] 空白週顯示「產生」按鈕
+- [ ] `/admin/programs/edit/?id=...`、`/admin/programs/new/`：表單（規格 §7.3.2），廣告下拉
+- [ ] 匯入、匯出按鈕
+
+驗收：規格 §14.5 中節目相關的項目全部通過；同一筆資料經 Go 與 Laravel 儲存後，DB 欄位與 Firebase 內容一致。
+
+## 階段 7：舊版固定週節目表（依 Q1 決定是否執行）
+
+- [ ] 節目時段 `/admin/programlist_weekday/`：列表（星期篩選、每頁 30）、新增（同時建立預設節目）、編輯、軟刪除（規格 §7.5）
+- [ ] 固定週節目 `/admin/programlist/`：週曆、編輯（規格 §7.4）；週曆連結使用 programlist id（修正規格 §13 #10）
+- [ ] Excel 匯入 / 匯出
+- [ ] 更新後寫 `config/programlist_updated_at`
+
+## 階段 8：上線
+
+- [ ] 正式環境設定：`Secure` cookie、反向代理（nginx）、systemd 服務、日誌
+- [ ] 部署腳本：`make build` 產出單一執行檔，上傳並重啟
+- [ ] 試營運：Go 後台掛在其他路徑或子網域，與 Laravel 後台並行
+- [ ] 資料比對：每個模組由 Go 儲存後，比對 `/api/*` 輸出與 Firebase 內容（規格 §14.4）
+- [ ] iOS / Android 實機驗證
+- [ ] 停用 Laravel 的 `schedule:run` 中的 `ProgramFirebase`，改由 Go 排程
+- [ ] 切換 `/admin` 到 Go 服務；保留 Laravel 後台一段時間以便回退

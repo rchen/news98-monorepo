@@ -1,0 +1,58 @@
+# CLAUDE.md
+
+News98（九八新聞台）的新後台，用來取代 `news98-laravel` 的 laravel-admin 後台。後端用原生 Go，前端用 Next.js + shadcn/ui，前端靜態匯出後打包進 Go 執行檔，部署時只有一個服務。
+
+開始工作前先讀：
+
+- `doc/roadmap.md`：要做的項目與進度。完成一項就打勾。
+- `doc/architecture.md`：架構與技術決策。要改變決策時，先更新這份文件。
+- `doc/laravel-admin-spec.md`：現有後台的完整行為規格，是功能與資料相容性的依據。
+- `web/AGENTS.md`：Next.js 版本較新，寫前端前先讀 `web/node_modules/next/dist/docs/` 的對應章節。
+
+## 目錄
+
+| 路徑 | 內容 |
+| --- | --- |
+| `cmd/admin/` | 執行檔進入點 |
+| `internal/config/` | 環境變數設定 |
+| `internal/server/` | 路由、middleware、API handler |
+| `internal/webui/` | 服務前端：正式環境用 `go:embed` 的 `dist/`，開發時反向代理到 `pnpm dev` |
+| `web/` | Next.js 前端（App Router、TypeScript、Tailwind CSS 4、shadcn/ui） |
+| `doc/` | 規劃與規格文件 |
+
+## 指令
+
+```sh
+make build     # pnpm build → 複製 web/out 到 internal/webui/dist → 編譯 bin/news98-admin
+make run       # 執行 bin/news98-admin，打開 http://localhost:8080/admin/
+make dev-web   # 終端機 1：Next.js dev server（:3000）
+make dev-api   # 終端機 2：Go 服務（:8080），/admin/ 頁面代理到 :3000，開發時一律從 :8080 進入
+make test      # go vet + go test + pnpm lint
+```
+
+- Go 套件路徑一律寫 `./cmd/... ./internal/...`，不要用 `./...`（會掃描 `web/node_modules`）。
+- 新增 shadcn 元件：`cd web && pnpm dlx shadcn@latest add <元件>`。
+
+## 規則
+
+### Go
+
+- 只用標準函式庫：路由用 `net/http` 的 `ServeMux`（方法與路徑樣式，例如 `GET /admin/api/ads/{id}`），資料庫用 `database/sql`，日誌用 `log/slog`。不使用 web 框架與 ORM。
+- 允許的外部套件只有標準函式庫做不到的：MySQL driver、`golang.org/x/crypto/bcrypt`、Excel、Firebase。新增其他套件前先在 `doc/architecture.md` 記錄理由。
+- SQL 直接寫在程式裡，用參數化查詢，不要拼接字串。
+- 錯誤回應一律是 JSON `{"error": "訊息"}`，訊息用繁體中文，給後台使用者看。
+- 時間在 DB 以 UTC 儲存，顯示與輸入是台灣時間（`Asia/Taipei`），規則見 `doc/laravel-admin-spec.md` §9。
+
+### 前端
+
+- 必須能靜態匯出（`output: "export"`）。不能用：Server Actions、`cookies()`、rewrites、redirects、Route Handlers、沒有 `generateStaticParams` 的動態路由、`cacheComponents`、`partialPrefetching`。
+- 需要 ID 的頁面用 query string，例如 `/admin/ads/edit/?id=3`，不要用 `[id]` 動態路由。
+- 資料一律在 Client Component 透過 `src/lib/api.ts` 的 `api()` 取得；它會帶上 cookie 與防 CSRF 的 `X-Requested-With` header。
+- 所有連結要加上 `basePath`：用 `next/link` 時自動處理，手寫的 `<a>` 或 `window.location` 要寫完整的 `/admin/...`。
+- 介面文字用繁體中文。
+
+### 和現有系統的相容性
+
+- 和 `news98-laravel` 共用同一個 MySQL 資料庫，**不能改動既有資料表的結構**。需要新表時加上 migration，並在 `doc/architecture.md` 記錄。
+- 異動資料時要更新 `updated_at`；廣告、節目、時段一律軟刪除（`is_delete`），App 的增量同步依賴這兩點。
+- 圖片的實體路徑與 URL 規則不能變（`doc/laravel-admin-spec.md` §10）。
