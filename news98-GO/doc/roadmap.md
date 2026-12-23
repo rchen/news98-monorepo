@@ -1,6 +1,6 @@
 # Roadmap
 
-依序進行，每個階段完成後才進下一個。完成一項就打勾。「規格」欄指 [laravel-admin-spec.md](laravel-admin-spec.md) 的章節；決策編號（D1…）與問題編號（Q1…）見 [architecture.md](architecture.md)。
+依序進行，每個階段完成後才進下一個（階段 8 的同步可與階段 2–7 並行開發）。完成一項就打勾。「規格」欄指 [laravel-admin-spec.md](laravel-admin-spec.md) 的章節；決策編號（D1…）與問題編號（Q1…）見 [architecture.md](architecture.md)。
 
 ## 階段 0：專案骨架 ✅
 
@@ -18,8 +18,8 @@
 - [x] 其他設定：`APP_URL`、`APP_ENV`、`UPLOAD_ROOT`、`GOOGLE_APPLICATION_CREDENTIALS`、`GOOGLE_APPLICATION_URL`，並更新 `.env.example`
 - [x] PostgreSQL 連線（pgx `stdlib`、`timezone=UTC`），啟動時 ping；`internal/db` 交易 helper（D14）
 - [x] Docker：`Dockerfile`（執行環境 `ubuntu:26.04`）、`compose.yaml`（`postgres:19` + 後台）、`make db-up` / `make docker`（D15）
-- [ ] 決定 Q8：與 Laravel 共用資料的方式、MySQL → PostgreSQL 型別對應
-- [ ] PostgreSQL 版的 baseline schema（依 Q8 從 Laravel 的 MySQL schema 轉換）與資料搬移腳本
+- [x] 決定 Q8：過渡期雙向同步；型別對應與 ID 規則見 D17、D18
+- [ ] PostgreSQL 版的 baseline schema（D17）；資料搬移與同步移到階段 8
 - [x] 時區 helper：UTC ↔ `Asia/Taipei`、「台灣時間週日 00:00 起算的週」計算（規格 §9）
 - [x] Migration 機制：`internal/migrate`（embed SQL、advisory lock、`news98-admin migrate`、`DB_AUTO_MIGRATE`）與 `go_admin_sessions`（D6、D16）
 - [x] `internal/httpx`：JSON 回應、錯誤格式（D9）、分頁 / 排序參數（D10）、表單驗證錯誤
@@ -111,7 +111,18 @@ Firebase 與排程：
 - [ ] Excel 匯入 / 匯出
 - [ ] 更新後寫 `config/programlist_updated_at`
 
-## 階段 8：上線
+## 階段 8：MySQL ↔ PostgreSQL 雙向同步（D18）
+
+- [ ] MySQL driver（`github.com/go-sql-driver/mysql`）與 `MYSQL_*` 設定
+- [ ] `news98-admin sync import`：第一次從 MySQL 全量匯入 PostgreSQL（保留 id，匯入後確認 identity 起點仍 ≥ 1,000,000,000）
+- [ ] `go_sync_rows`（每列上次同步的雜湊）與三方比對：新增、修改、刪除、衝突（`updated_at` 較新者為準）
+- [ ] 各表的同步規則：雙向（後台資料）、單向 MySQL → PostgreSQL（App 資料）、無主鍵表以全部欄位為鍵、外鍵順序
+- [ ] `news98-admin sync run`：定期執行（預設每分鐘）；可用環境變數關閉
+- [ ] 衝突與錯誤記錄（`go_sync_conflicts`），後台可檢視
+- [ ] 處理 Q9：Laravel `settings.all` 快取
+- [ ] 測試：兩邊各自新增 / 修改 / 刪除、兩邊同時修改同一列、id 不衝突
+
+## 階段 9：上線
 
 - [ ] 正式環境設定：`Secure` cookie、反向代理（nginx）、systemd 服務、日誌
 - [ ] 部署腳本：`make build` 產出單一執行檔，上傳並重啟
