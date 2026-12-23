@@ -23,6 +23,8 @@ News98（九八新聞台）的新後台，用來取代 `news98-laravel` 的 lara
 | `internal/timex/` | 台灣時間 ↔ UTC、台灣時間週日起算的週 |
 | `internal/server/` | 路由、middleware、API handler |
 | `internal/home/` | 首頁：`News98.md`（改內容就改這個檔案） |
+| `internal/upload/` | 圖片上傳：存到 `UPLOAD_ROOT/<目錄>/`、檔名與網址規則同 Laravel，並提供 `/storage/images/` |
+| `internal/setting/` | 設定頁：App 讀取的 `settings` |
 | `internal/system/` | 系統管理 API：管理員、角色、權限、選單、操作紀錄（`admin_*` 資料表） |
 | `internal/webui/` | 服務前端：正式環境用 `go:embed` 的 `dist/`，開發時反向代理到 `pnpm dev` |
 | `web/` | Next.js 前端（App Router、TypeScript、Tailwind CSS 4、shadcn/ui） |
@@ -67,6 +69,7 @@ make docker    # 建置 Docker 映像檔；docker compose up -d --build 則同�
 - 資料一律在 Client Component 透過 `src/lib/api.ts` 的 `api()` 取得；它會帶上 cookie 與防 CSRF 的 `X-Requested-With` header。
 - 所有連結要加上 `basePath`：用 `next/link` 時自動處理，手寫的 `<a>` 或 `window.location` 要寫完整的 `/admin/...`。
 - 介面文字用繁體中文。
+- 有圖片的表單：前端用 `components/image-upload.tsx`（`ImageUpload` + `appendImage`）組成 `FormData` 送出；Go 端用 `httpx.ParseMultipart` 再交給 `upload.Store.Save`，重新上傳或刪除資料時用 `Store.Delete` 刪舊檔。API 回傳 `image`（DB 的相對路徑）與 `image_url`（預覽用，沒有圖片時為空字串）。
 - 共用 hook：單筆或選項用 `useApi(path)`、刪除（含確認與批次）用 `useDelete(basePath, onDone)`、表單欄位錯誤用 `useFieldErrors()`；多選用 `components/checkbox-group.tsx`、列表搜尋用 `components/search-box.tsx`、`DataTable` 傳 `selected` / `onSelectedChange` 即可勾選。
 - 共用元件：版面 `components/app-shell.tsx`（登入頁以外的頁面放在 `app/(admin)/` 底下）、列表 `components/data-table.tsx` + `hooks/use-list-query.ts`（分頁排序存在網址）、表單欄位 `components/form-field.tsx`、確認對話框 `useConfirm()`、狀態 `components/states.tsx`（API 回 403 時把 `ApiError.status` 傳給 `ErrorState` 的 `status`，或直接用 `ForbiddenState`；`DataTable` 搭配 `useListQuery` 已自動處理）、toast 用 `sonner` 的 `toast()`。
 - 使用 `useSearchParams`（含 `useListQuery`）的元件必須包在 `<Suspense>` 裡，否則 `pnpm build` 會失敗。

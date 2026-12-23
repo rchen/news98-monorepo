@@ -23,6 +23,7 @@ import (
 	"news98-go/internal/rbac"
 	"news98-go/internal/setting"
 	"news98-go/internal/system"
+	"news98-go/internal/upload"
 	"news98-go/internal/webui"
 )
 
@@ -41,6 +42,7 @@ func New(cfg config.Config, version string, conn *sql.DB) (http.Handler, error) 
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "version": version, "database": "ok"})
 	})
 	authSvc := auth.NewService(conn, cfg.IsProduction(), cfg.TrustProxy)
+	uploads := upload.New(cfg.UploadRoot, cfg.AppURL)
 	mux.HandleFunc("POST /admin/api/auth/login", authSvc.Login)
 
 	// 其餘 API 都需要登入與權限。API 路徑 = laravel-admin 後台路徑加上 /api（見 rbac 套件說明），
@@ -71,6 +73,8 @@ func New(cfg config.Config, version string, conn *sql.DB) (http.Handler, error) 
 	mux.Handle("/admin/", ui)
 	mux.Handle("GET /admin", http.RedirectHandler("/admin/", http.StatusMovedPermanently))
 	mux.Handle("GET /{$}", http.RedirectHandler("/admin/", http.StatusFound))
+	// 上傳的圖片（同 Laravel 的 {APP_URL}/storage/images/...，公開、不需登入）。
+	mux.Handle("GET /storage/images/", uploads.Handler())
 
 	return middleware.Chain(mux,
 		middleware.RequestID,

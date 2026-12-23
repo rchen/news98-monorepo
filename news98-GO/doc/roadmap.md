@@ -65,8 +65,8 @@ API：
 - [x] 首頁 `/admin/`：顯示 `News98.md`（規格 §7.1）：檔案放在 `internal/home/` 以 `go:embed` 打包，`GET /admin/api/` 回傳 Markdown，前端以精簡的 Markdown 元件顯示
 - [x] 設定 `/admin/setting/`：`source_url`、`ios_version`、`android_version`，必填、最長 255，upsert（規格 §7.7）；值沒變的不更新 `updated_at`
 - [x] ~~設定儲存後處理 Laravel 的 `settings.all` 快取~~：Go 寫入的是 PostgreSQL，要等同步到 MySQL 後才和 Laravel 有關，移到階段 8（Q9）
-- [ ] 上傳模組：存到 `UPLOAD_ROOT/<目錄>/`、`md5` 唯一檔名、限制圖片類型與大小、產生 `{APP_URL}/storage/images/{path}` 網址（規格 §10）
-- [ ] 前端圖片上傳元件（預覽、替換、刪除）
+- [x] 上傳模組：存到 `UPLOAD_ROOT/<目錄>/`、`md5` 唯一檔名、限制圖片類型（依內容判斷）與大小 5 MB、產生 `{APP_URL}/storage/images/{path}` 網址（規格 §10）；Go 也提供 `GET /storage/images/`
+- [x] 前端圖片上傳元件（預覽、替換、刪除）
 - [ ] 個人設定的頭像上傳（`PUT /admin/api/auth/setting` 加上 `avatar`，頂部列顯示頭像）
 - [ ] 連結 `/admin/link/`：列表（名稱、圖片、連結、排序）、新增、編輯、硬刪除、批次刪除（規格 §7.6）
 

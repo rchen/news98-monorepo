@@ -101,3 +101,26 @@ func Decode(w http.ResponseWriter, r *http.Request, dst any) bool {
 	}
 	return true
 }
+
+// MaxMultipartBytes 是 multipart 表單（含一張圖片）的大小上限。
+const MaxMultipartBytes = 6 << 20
+
+// ParseMultipart 解析 multipart/form-data（有圖片的表單，D11）。失敗時已寫入錯誤回應，回傳 false。
+// 上傳的暫存檔在請求結束後由 net/http 自動刪除。
+func ParseMultipart(w http.ResponseWriter, r *http.Request) bool {
+	if !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		BadRequest(w, "Content-Type 必須是 multipart/form-data")
+		return false
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, MaxMultipartBytes)
+	if err := r.ParseMultipartForm(1 << 20); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			Error(w, http.StatusRequestEntityTooLarge, "上傳的檔案太大（上限 5 MB）")
+			return false
+		}
+		BadRequest(w, "表單格式錯誤")
+		return false
+	}
+	return true
+}
