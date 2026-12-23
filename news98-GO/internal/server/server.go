@@ -18,6 +18,7 @@ import (
 	"news98-go/internal/config"
 	"news98-go/internal/httpx"
 	"news98-go/internal/middleware"
+	"news98-go/internal/oplog"
 	"news98-go/internal/rbac"
 	"news98-go/internal/webui"
 )
@@ -48,9 +49,10 @@ func New(cfg config.Config, version string, conn *sql.DB) (http.Handler, error) 
 	api.HandleFunc("/admin/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "找不到 API")
 	})
-	// 順序：登入 → 權限（規格 §3.2）。
+	// 順序：登入 → 操作紀錄 → 權限（與 laravel-admin 相同，沒有權限的嘗試也會記錄）。
 	mux.Handle("/admin/api/", middleware.Chain(api,
 		authSvc.RequireUser,
+		oplog.Middleware(conn, cfg.TrustProxy),
 		rbac.Middleware(conn),
 	))
 

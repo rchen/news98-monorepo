@@ -306,6 +306,14 @@ func TestRBACMiddleware(t *testing.T) {
 		}
 	}
 
+	// 沒有權限的嘗試也會寫入操作紀錄（與 laravel-admin 相同）；me 不記錄。
+	var forbidden, me int
+	e.db.QueryRow(`SELECT count(*) FROM admin_operation_log WHERE path = 'admin/auth/users' AND method = 'GET'`).Scan(&forbidden)
+	e.db.QueryRow(`SELECT count(*) FROM admin_operation_log WHERE path = 'admin/auth/me'`).Scan(&me)
+	if forbidden != 2 || me != 0 {
+		t.Errorf("operation log: auth/users=%d (want 2: editor + admin), auth/me=%d (want 0)", forbidden, me)
+	}
+
 	// 沒有任何角色的使用者：連 me 以外的 API 都是 403。
 	e.addUser(t, "nobody")
 	if code, _ := e.do(t, e.login(t, "nobody"), "GET", "/admin/api/ads", ""); code != http.StatusForbidden {

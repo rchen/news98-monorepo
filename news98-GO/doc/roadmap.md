@@ -40,7 +40,7 @@ API：
 - [x] bcrypt 驗證現有 `$2y$` 密碼；session 存 token 的 SHA-256，閒置 2 小時失效（記住我：30 天），滑動延長
 - [x] RBAC middleware（API 路徑 = laravel-admin 路徑加 `/api`，既有權限直接沿用）：`administrator` 角色全通過；`http_method` + `http_path` 萬用字元比對（規格 §14.3）；不符回 403
 - [x] 選單：讀 `admin_menu` 樹狀結構，依 `admin_role_menu` 過濾
-- [ ] 操作紀錄 middleware：寫入 `admin_operation_log`，遮蔽 `password` 類欄位
+- [x] 操作紀錄 middleware：寫入 `admin_operation_log`（`path` 用 laravel-admin 格式），遮蔽 `password`、`token` 類欄位；不記錄 `auth/me`、`auth/logs*`
 
 前端：
 
