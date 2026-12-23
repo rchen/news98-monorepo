@@ -29,7 +29,7 @@
 - [x] 測試：handler 測試用 `httptest`
 - [x] 前端共用：版面（側邊選單 + 頂部列）、資料表格（分頁、排序、篩選）、表單欄位、確認對話框、toast、載入與錯誤狀態
 
-## 階段 2：認證與權限（規格 §3）
+## 階段 2：認證與權限（規格 §3）✅
 
 API：
 
@@ -37,7 +37,6 @@ API：
 - [x] `POST /admin/api/auth/logout`
 - [x] `GET /admin/api/auth/me`：目前使用者、角色、可見選單
 - [x] `GET`/`PUT /admin/api/auth/setting`：改名稱、密碼（需輸入目前密碼與確認密碼；改密碼後其他裝置登出）
-- [ ] 個人設定的頭像上傳（等階段 4 的上傳模組）
 - [x] bcrypt 驗證現有 `$2y$` 密碼；session 存 token 的 SHA-256，閒置 2 小時失效（記住我：30 天），滑動延長
 - [x] RBAC middleware（API 路徑 = laravel-admin 路徑加 `/api`，既有權限直接沿用）：`administrator` 角色全通過；`http_method` + `http_path` 萬用字元比對（規格 §14.3）；不符回 403
 - [x] 選單：讀 `admin_menu` 樹狀結構，依 `admin_role_menu` 過濾
@@ -49,7 +48,7 @@ API：
 - [x] 未登入時導向登入頁（任何 API 回 401 也會導向）；頂部列顯示使用者與登出
 - [x] 403 頁（`ForbiddenState`；API 回 403 時顯示）
 - [x] 側邊選單依 `me` 的選單資料產生（Font Awesome 圖示對應 lucide；外部網址開新分頁；超過兩層的攤平到第二層）
-- [ ] `/admin/auth/setting/` 個人設定
+- [x] `/admin/auth/setting/` 個人設定（名稱、變更密碼需輸入目前的密碼；儲存後更新頂部列的名稱）
 
 驗收：現有帳號可登入；不同角色看到的選單與可進入的頁面與 laravel-admin 相同。
 
@@ -68,6 +67,7 @@ API：
 - [ ] 設定儲存後處理 Laravel 的 `settings.all` 快取（規格 §12；依 Q2 決定作法）
 - [ ] 上傳模組：存到 `UPLOAD_ROOT/<目錄>/`、`md5` 唯一檔名、限制圖片類型與大小、產生 `{APP_URL}/storage/images/{path}` 網址（規格 §10）
 - [ ] 前端圖片上傳元件（預覽、替換、刪除）
+- [ ] 個人設定的頭像上傳（`PUT /admin/api/auth/setting` 加上 `avatar`，頂部列顯示頭像）
 - [ ] 連結 `/admin/link/`：列表（名稱、圖片、連結、排序）、新增、編輯、硬刪除、批次刪除（規格 §7.6）
 
 ## 階段 5：廣告（規格 §7.2）
