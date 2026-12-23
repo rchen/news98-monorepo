@@ -17,6 +17,7 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar";
 import { useMemo } from "react";
+import { RefreshCwIcon } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { buildNav, type NavItem } from "@/lib/nav";
 
@@ -45,7 +46,14 @@ function itemLink(item: NavItem) {
 export function AppSidebar() {
   const isActive = useIsActive();
   const { me } = useAuth();
-  const nav = useMemo(() => buildNav(me.menu), [me.menu]);
+  const nav = useMemo(() => {
+    const items = buildNav(me.menu);
+    // 資料同步頁不放在 admin_menu：admin_menu 會同步到 Laravel，而 Laravel 後台沒有這一頁。
+    if (me.is_administrator) {
+      items.push({ key: "go-sync", title: "資料同步", icon: RefreshCwIcon, href: "/sync/", children: [] });
+    }
+    return items;
+  }, [me.menu, me.is_administrator]);
 
   const renderItem = (item: NavItem) => {
     const Icon = item.icon;

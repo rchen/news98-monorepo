@@ -24,6 +24,29 @@ services:
       timeout: 3s
       retries: 10
 
+  # 本機的 news98-laravel MySQL 替身：測試 MySQL ↔ PostgreSQL 同步用（make mysql-up）。
+  # 只在 profile "mysql" 啟用，`docker compose up -d` 不會啟動它。
+  mysql:
+    image: mysql:8.4
+    profiles: ["mysql"]
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-news98}
+      MYSQL_USER: ${MYSQL_USERNAME:-news98}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-news98}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-news98root}
+      TZ: UTC
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysqldata:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   app:
     build:
       context: .
@@ -48,3 +71,4 @@ services:
 
 volumes:
   pgdata:
+  mysqldata:

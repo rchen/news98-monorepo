@@ -117,17 +117,19 @@ App 已不使用 `/api/programlist`、`/api/programlist_weekdays` 與 `config/pr
 - [x] ~~Excel 匯入 / 匯出~~
 - [x] ~~更新後寫 `config/programlist_updated_at`~~
 
-## 階段 8：MySQL ↔ PostgreSQL 雙向同步（D18）
+## 階段 8：MySQL ↔ PostgreSQL 雙向同步（D18、D22）
 
-- [ ] MySQL driver（`github.com/go-sql-driver/mysql`）與 `MYSQL_*` 設定
-- [ ] `news98-admin sync import`：第一次從 MySQL 全量匯入 PostgreSQL（保留 id，匯入後確認 identity 起點仍 ≥ 1,000,000,000）
-- [ ] `go_sync_rows`（每列上次同步的雜湊）與三方比對：新增、修改、刪除、衝突（`updated_at` 較新者為準）
-- [ ] 各表的同步規則：雙向（後台資料）、單向 MySQL → PostgreSQL（App 資料、`programlists`、`programlist_weekdays`）、無主鍵表以全部欄位為鍵、外鍵順序
-- [ ] `news98-admin sync run`：定期執行（預設每分鐘）；可用環境變數關閉
-- [ ] 衝突與錯誤記錄（`go_sync_conflicts`），後台可檢視
-- [ ] 同步程式把節目寫進 MySQL 後，要更新 Firebase 的 `config/program_updated_at`（Go 端異動時寫入的值早於資料到達 MySQL，App 可能讀到舊資料）
-- [ ] 處理 Q9：Laravel `settings.all` 快取（同步程式把 `settings` 寫進 MySQL 後要讓它失效）
-- [ ] 測試：兩邊各自新增 / 修改 / 刪除、兩邊同時修改同一列、id 不衝突
+- [x] MySQL driver（`github.com/go-sql-driver/mysql`）與 `MYSQL_*` 設定；`make mysql-up` 啟動本機 MySQL（`internal/mysqltest/schema.sql` 是 Laravel 的 MySQL schema）
+- [x] `news98-admin sync import`：第一次從 MySQL 全量匯入 PostgreSQL（保留 id，匯入後確認 identity 起點仍 ≥ 1,000,000,000）；PostgreSQL 已有資料時拒絕，`-replace` 清空後重新匯入
+- [x] 修正 D18 (1)：MySQL 的 AUTO_INCREMENT 會被同步進去的 PostgreSQL id 推高而撞號，改為 MySQL 雙向表從 1,500,000,000 起（`SYNC_MYSQL_ID_START`，每輪檢查）
+- [x] `go_sync_rows`（每列上次同步的雜湊）與三方比對：新增、修改、刪除、衝突（`updated_at` 較新者為準）
+- [x] 各表的同步規則：雙向（後台資料）、單向 MySQL → PostgreSQL（App 資料、`programlists`、`programlist_weekdays`）、無主鍵表以全部欄位為鍵、外鍵順序
+- [x] `news98-admin sync run`：定期執行（預設每分鐘，`SYNC_INTERVAL`；`-once` 只跑一輪）；後台服務以 `SYNC_ENABLED` 開關背景同步
+- [x] 衝突與錯誤記錄（`go_sync_conflicts`），後台 `/admin/sync/` 可檢視（狀態、上一輪結果、兩邊內容比較、刪除紀錄）
+- [x] 同步程式把節目寫進 MySQL 後，要更新 Firebase 的 `config/program_updated_at`；設定了 MySQL 時後台不再直接通知
+- [x] 處理 Q9：news98-laravel 的 `settings.all` 改為快取 60 秒（**需要部署 news98-laravel**）
+- [x] 測試：兩邊各自新增 / 修改 / 刪除、兩邊同時修改同一列、id 不衝突（`internal/dbsync`，需要 `make db-up` 與 `make mysql-up`）
+- [ ] 以正式站 MySQL 的備份實際匯入一次，確認型別與時區（`TIMESTAMP` 欄位依 MySQL 伺服器時區）沒有差異、匯入後第一輪沒有變動
 
 ## 階段 9：上線
 

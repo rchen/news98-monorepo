@@ -18,6 +18,8 @@ News98（九八新聞台）的新後台，用來取代 `news98-laravel` 的 lara
 | `internal/db/` | PostgreSQL 連線池、交易 helper |
 | `internal/migrate/` | schema migration：`sql/<版本>_<說明>.sql`，依檔名排序、已套用的不重跑、已套用的檔案不可修改 |
 | `internal/dbtest/` | 測試用：建立全新的 PostgreSQL 測試資料庫並套用 migration，測試結束後刪除 |
+| `internal/mysqltest/` | 測試用：建立全新的 MySQL 測試資料庫（`schema.sql` 是 news98-laravel 的 MySQL schema） |
+| `internal/dbsync/` | 過渡期 MySQL ↔ PostgreSQL 雙向同步（D18、D22）：`sync import` / `sync run`、後台 `/admin/sync/` |
 | `internal/httpx/` | API 共用：JSON 回應、錯誤格式、請求解析、分頁排序白名單、欄位驗證 |
 | `internal/middleware/` | request id、請求日誌、panic recover、CSRF（非 GET 的 API 必須帶 `X-Requested-With`） |
 | `internal/timex/` | 台灣時間 ↔ UTC、台灣時間週日起算的週 |
@@ -47,10 +49,12 @@ make db-psql   # 進入本機 DB 的 psql
 make db-seed   # 清空並寫入本機測試資料（dev/seed.sql）；帳號 admin / admin（管理員）、editor / admin（一般權限）
 make migrate   # 套用 internal/migrate/sql/ 的 migration（或設定 DB_AUTO_MIGRATE=true 於啟動時套用）
 make docker    # 建置 Docker 映像檔；docker compose up -d --build 則同時啟動 DB 與後台
+make mysql-up  # 啟動本機 MySQL（news98-laravel 的替身）；make mysql-schema 清空並建立 Laravel 的 schema
+make sync-import / sync-run  # news98-admin sync import（首次全量匯入）/ sync run -once（一輪同步）
 ```
 
 - 本機設定：`cp .env.example .env`，Makefile 會自動載入 `.env`。服務啟動時會連線並 ping DB，連不上就結束。
-- DB 測試用 `dbtest.New(t)`，需要 `make db-up`；連不上 DB 時會略過，設定 `DBTEST_REQUIRED=1` 則改為失敗。
+- DB 測試用 `dbtest.New(t)`，需要 `make db-up`；同步的測試另外用 `mysqltest.New(t)`，需要 `make mysql-up`。連不上 DB 時會略過，設定 `DBTEST_REQUIRED=1` 則改為失敗。
 - Go 套件路徑一律寫 `./cmd/... ./internal/...`，不要用 `./...`（會掃描 `web/node_modules`）。
 - 新增 shadcn 元件：`cd web && pnpm dlx shadcn@latest add <元件>`。
 
@@ -59,7 +63,7 @@ make docker    # 建置 Docker 映像檔；docker compose up -d --build 則同�
 ### Go
 
 - 只用標準函式庫：路由用 `net/http` 的 `ServeMux`（方法與路徑樣式，例如 `GET /admin/api/ads/{id}`），資料庫用 `database/sql`（driver 為 pgx 的 `stdlib`，SQL 參數用 `$1`、`$2`），日誌用 `log/slog`。不使用 web 框架與 ORM。
-- 允許的外部套件只有標準函式庫做不到的：PostgreSQL driver（`github.com/jackc/pgx/v5`）、`golang.org/x/crypto/bcrypt`、Excel、Firebase。新增其他套件前先在 `doc/architecture.md` 記錄理由。
+- 允許的外部套件只有標準函式庫做不到的：PostgreSQL driver（`github.com/jackc/pgx/v5`）、MySQL driver（`github.com/go-sql-driver/mysql`，只用於同步）、`golang.org/x/crypto/bcrypt`、Excel、Firebase。新增其他套件前先在 `doc/architecture.md` 記錄理由。
 - API 路徑必須是 laravel-admin 的後台路徑加上 `/api`（D19），例如連結列表是 `GET /admin/api/link`、更新是 `PUT /admin/api/link/{id}`，權限才能沿用 `admin_permissions`。表單選項放在 `GET …/create`、`GET …/{id}/edit`，批次刪除用 `DELETE …/1,2,3`，時間回傳台灣時間字串（D20）。
 - SQL 直接寫在程式裡，用參數化查詢，不要拼接字串。
 - 錯誤回應一律是 JSON `{"error": "訊息"}`，訊息用繁體中文，給後台使用者看。
@@ -80,6 +84,6 @@ make docker    # 建置 Docker 映像檔；docker compose up -d --build 則同�
 
 ### 和現有系統的相容性
 
-- 資料庫是 PostgreSQL（D14），資料表結構沿用 `news98-laravel` 的 MySQL schema，**不能改動既有資料表的結構**（欄位名稱、型別語意）。需要新表時加上 migration，並在 `doc/architecture.md` 記錄。
+- 資料庫是 PostgreSQL（D14），資料表結構沿用 `news98-laravel` 的 MySQL schema，**不能改動既有資料表的結構**（欄位名稱、型別語意）。需要新表時加上 migration，並在 `doc/architecture.md` 記錄。新增或修改同步的表、欄位時，要一併更新 `internal/dbsync/table.go` 與 `internal/mysqltest/schema.sql`。
 - 異動資料時要更新 `updated_at`；廣告、節目、時段一律軟刪除（`is_delete`），App 的增量同步依賴這兩點。
 - 圖片的實體路徑與 URL 規則不能變（`doc/laravel-admin-spec.md` §10）。

@@ -102,6 +102,32 @@ func (s *Sync) ProgramsChanged(ctx context.Context, ids []int64) {
 func (s *Sync) Changed(ctx context.Context, ids []int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.setUpdatedAt(ctx); err != nil {
+		return err
+	}
+	if !s.CurrentProgram {
+		return nil
+	}
+	return s.updateCurrent(ctx, ids, false)
+}
+
+// ProgramsSynced 實作 dbsync.Notifier：MySQL ↔ PostgreSQL 同步把 Go 端修改的節目寫進 MySQL 之後呼叫。
+//
+// 同步啟用時，後台的節目異動不直接通知（資料還沒到 MySQL，App 呼叫 Laravel 的 API 會讀到舊資料，
+// 之後 program_updated_at 的值不變就不會再觸發），改在這裡寫 program_updated_at。
+// CurrentProgram 為 false（過渡期由 Laravel 寫 current_program）時，Laravel 不知道 Go 改了播出中節目的內容，
+// 所以只在播出中的節目是 ids 之一時更新 current_program，換節目仍由 Laravel 的排程負責。
+func (s *Sync) ProgramsSynced(ctx context.Context, ids []int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.setUpdatedAt(ctx); err != nil {
+		return err
+	}
+	return s.updateCurrent(ctx, ids, !s.CurrentProgram)
+}
+
+// setUpdatedAt 寫入 config/program_updated_at = 全表最新的 programs.updated_at。
+func (s *Sync) setUpdatedAt(ctx context.Context) error {
 	var latest sql.NullTime
 	if err := s.DB.QueryRowContext(ctx, `SELECT max(updated_at) FROM programs`).Scan(&latest); err != nil {
 		return err
@@ -111,22 +137,20 @@ func (s *Sync) Changed(ctx context.Context, ids []int64) error {
 			return fmt.Errorf("set program_updated_at: %w", err)
 		}
 	}
-	if !s.CurrentProgram {
-		return nil
-	}
-	return s.updateCurrent(ctx, ids)
+	return nil
 }
 
 // UpdateCurrentProgram 是每分鐘排程的工作（規格 §11.2）。
 func (s *Sync) UpdateCurrentProgram(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.updateCurrent(ctx, nil)
+	return s.updateCurrent(ctx, nil, false)
 }
 
 // updateCurrent：找出 start_dt <= 現在 < end_dt 的未刪除節目；Firebase 的 current_program/id 不同，
 // 或這個節目在 force 中時，更新 current_program。沒有播出中的節目時不動（同 Laravel）。
-func (s *Sync) updateCurrent(ctx context.Context, force []int64) error {
+// onlyForced 為 true 時，只在播出中的節目在 force 中時更新（ProgramsSynced 在過渡期使用）。
+func (s *Sync) updateCurrent(ctx context.Context, force []int64, onlyForced bool) error {
 	now := s.now().UTC()
 	var (
 		id                int64
@@ -144,6 +168,9 @@ func (s *Sync) updateCurrent(ctx context.Context, force []int64) error {
 	}
 	if err != nil {
 		return err
+	}
+	if onlyForced && !slices.Contains(force, id) {
+		return nil
 	}
 
 	var raw json.RawMessage

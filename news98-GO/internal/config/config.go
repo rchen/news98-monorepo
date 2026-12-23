@@ -3,10 +3,14 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/go-sql-driver/mysql"
 )
 
 // 執行環境（APP_ENV）。
@@ -37,6 +41,54 @@ type Config struct {
 	DB DB
 	// Firebase 是 Realtime Database 設定；兩個值都設定時才啟用同步。
 	Firebase Firebase
+	// MySQL 是 news98-laravel 的資料庫，過渡期與 PostgreSQL 雙向同步（D18）；MYSQL_DATABASE 有設定才啟用。
+	MySQL MySQL
+	// Sync 是 MySQL ↔ PostgreSQL 同步的排程設定。
+	Sync Sync
+}
+
+// MySQL 是 news98-laravel 的 MySQL 連線設定（MYSQL_*）。
+//
+// 連線不設定 time_zone，沿用伺服器預設，與 Laravel 相同：Laravel 的 TIMESTAMP 欄位依連線時區轉換，
+// 兩邊時區一致才會讀到相同的值（Laravel 寫入的是 UTC 字串）。
+type MySQL struct {
+	Host     string // MYSQL_HOST，預設 localhost
+	Port     int    // MYSQL_PORT，預設 3306
+	Database string // MYSQL_DATABASE；空白表示不啟用同步
+	Username string // MYSQL_USERNAME
+	Password string // MYSQL_PASSWORD
+	// TLS 是 go-sql-driver 的 tls 參數：false、true、skip-verify、preferred。MYSQL_TLS，預設 false。
+	TLS string
+}
+
+// Enabled 回傳是否設定了 MySQL。
+func (m MySQL) Enabled() bool { return m.Database != "" }
+
+// DSN 回傳 go-sql-driver/mysql 的連線字串：DATETIME / TIMESTAMP 解析為 UTC 的 time.Time（值不轉換）。
+func (m MySQL) DSN() string {
+	c := mysql.NewConfig()
+	c.User = m.Username
+	c.Passwd = m.Password
+	c.Net = "tcp"
+	c.Addr = net.JoinHostPort(m.Host, strconv.Itoa(m.Port))
+	c.DBName = m.Database
+	c.ParseTime = true
+	c.Loc = time.UTC
+	c.TLSConfig = m.TLS
+	c.Collation = "utf8mb4_unicode_ci"
+	return c.FormatDSN()
+}
+
+// Sync 是 MySQL ↔ PostgreSQL 同步的設定。
+type Sync struct {
+	// Enabled 為 true 時，後台服務在背景定期同步（也可以另外執行 `news98-admin sync run`）。
+	// SYNC_ENABLED，預設 false；需要 MYSQL_DATABASE。
+	Enabled bool
+	// Interval 是同步間隔。SYNC_INTERVAL（Go duration，例如 1m、30s），預設 1m。
+	Interval time.Duration
+	// MySQLIDStart 是 MySQL 自動編號的下限（D18 (1)）：PostgreSQL 新增的列 id 從 1,000,000,000 起，
+	// MySQL 的自動編號要在這之上，兩邊才不會撞號。SYNC_MYSQL_ID_START，預設 1,500,000,000。
+	MySQLIDStart int64
 }
 
 // IsProduction 回傳是否為正式環境。
@@ -134,6 +186,9 @@ func Load() (Config, error) {
 		}
 		cfg.Firebase.CurrentProgram = b
 	}
+	if err := loadMySQL(&cfg); err != nil {
+		return Config{}, err
+	}
 	if v := os.Getenv("DB_AUTO_MIGRATE"); v != "" {
 		b, err := strconv.ParseBool(v)
 		if err != nil {
@@ -161,4 +216,58 @@ func getenv(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// PGIDStart 是 PostgreSQL 自動編號的起點（baseline migration 的 START WITH）。
+const PGIDStart = 1_000_000_000
+
+func loadMySQL(cfg *Config) error {
+	cfg.MySQL = MySQL{
+		Host:     getenv("MYSQL_HOST", "localhost"),
+		Database: os.Getenv("MYSQL_DATABASE"),
+		Username: os.Getenv("MYSQL_USERNAME"),
+		Password: os.Getenv("MYSQL_PASSWORD"),
+		TLS:      getenv("MYSQL_TLS", "false"),
+	}
+	port, err := strconv.Atoi(getenv("MYSQL_PORT", "3306"))
+	if err != nil || port <= 0 || port > 65535 {
+		return fmt.Errorf("MYSQL_PORT: invalid port %q", os.Getenv("MYSQL_PORT"))
+	}
+	cfg.MySQL.Port = port
+	switch cfg.MySQL.TLS {
+	case "false", "true", "skip-verify", "preferred":
+	default:
+		return fmt.Errorf("MYSQL_TLS: must be false, true, skip-verify or preferred, got %q", cfg.MySQL.TLS)
+	}
+	if cfg.MySQL.Enabled() && cfg.MySQL.Username == "" {
+		return fmt.Errorf("MYSQL_USERNAME is required when MYSQL_DATABASE is set")
+	}
+
+	cfg.Sync = Sync{Interval: time.Minute, MySQLIDStart: 1_500_000_000}
+	if v := os.Getenv("SYNC_ENABLED"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("SYNC_ENABLED: invalid boolean %q", v)
+		}
+		cfg.Sync.Enabled = b
+	}
+	if cfg.Sync.Enabled && !cfg.MySQL.Enabled() {
+		return fmt.Errorf("SYNC_ENABLED requires MYSQL_DATABASE")
+	}
+	if v := os.Getenv("SYNC_INTERVAL"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < 5*time.Second {
+			return fmt.Errorf("SYNC_INTERVAL: must be a duration of at least 5s, got %q", v)
+		}
+		cfg.Sync.Interval = d
+	}
+	if v := os.Getenv("SYNC_MYSQL_ID_START"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		// PostgreSQL 的 integer 欄位上限是 2,147,483,647（MySQL 的 int unsigned 更大），MySQL 的 id 要放得進去。
+		if err != nil || n <= PGIDStart || n >= 2_000_000_000 {
+			return fmt.Errorf("SYNC_MYSQL_ID_START: must be between %d and 2000000000, got %q", PGIDStart, v)
+		}
+		cfg.Sync.MySQLIDStart = n
+	}
+	return nil
 }

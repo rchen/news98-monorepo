@@ -10,6 +10,10 @@
 #   make db-seed   清空並寫入本機測試資料（dev/seed.sql；帳號 admin / admin），並把 dev/images/ 複製到 UPLOAD_ROOT
 #   make db-down   停止本機 PostgreSQL（保留資料）
 #   make docker    建置 Docker 映像檔 news98-admin:$(VERSION)
+#   make mysql-up      啟動本機 MySQL（news98-laravel 的替身，測試同步用）
+#   make mysql-schema  清空本機 MySQL 並建立 news98-laravel 的 schema（internal/mysqltest/schema.sql）
+#   make sync-import   第一次從 MySQL 全量匯入 PostgreSQL（PostgreSQL 的同步表必須是空的）
+#   make sync-run      執行一輪 MySQL ↔ PostgreSQL 同步
 #
 # 若有 .env，其中的變數會匯出給 make run / make dev-api。
 #
@@ -29,7 +33,7 @@ include .env
 export
 endif
 
-.PHONY: build web embed run dev-api dev-web test fmt clean db-up db-down db-psql migrate db-seed docker
+.PHONY: build web embed run dev-api dev-web test fmt clean db-up db-down db-psql migrate db-seed docker mysql-up mysql-schema mysql-cli sync-import sync-run
 
 build: embed
 	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/news98-admin ./cmd/admin
@@ -71,6 +75,22 @@ db-down:
 
 db-psql:
 	docker compose exec db sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+
+mysql-up:
+	docker compose --profile mysql up -d --wait mysql
+
+mysql-schema:
+	docker compose --profile mysql exec -T mysql sh -c 'mysql -uroot -p"$$MYSQL_ROOT_PASSWORD" -e "DROP DATABASE IF EXISTS $$MYSQL_DATABASE; CREATE DATABASE $$MYSQL_DATABASE; GRANT ALL ON $$MYSQL_DATABASE.* TO \"$$MYSQL_USER\"@\"%\";"'
+	docker compose --profile mysql exec -T mysql sh -c 'mysql -uroot -p"$$MYSQL_ROOT_PASSWORD" "$$MYSQL_DATABASE"' < internal/mysqltest/schema.sql
+
+mysql-cli:
+	docker compose --profile mysql exec mysql sh -c 'mysql -u"$$MYSQL_USER" -p"$$MYSQL_PASSWORD" "$$MYSQL_DATABASE"'
+
+sync-import:
+	$(GO) run ./cmd/admin sync import
+
+sync-run:
+	$(GO) run ./cmd/admin sync run -once
 
 docker:
 	docker build -t news98-admin:$(VERSION) --build-arg VERSION=$(VERSION) .

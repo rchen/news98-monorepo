@@ -17,6 +17,7 @@ import (
 	"news98-go/internal/ad"
 	"news98-go/internal/auth"
 	"news98-go/internal/config"
+	"news98-go/internal/dbsync"
 	"news98-go/internal/home"
 	"news98-go/internal/httpx"
 	"news98-go/internal/link"
@@ -63,6 +64,7 @@ func New(cfg config.Config, version string, conn *sql.DB, notifier program.Notif
 	(&link.Handler{DB: conn, Uploads: uploads}).Register(api)
 	(&ad.Handler{DB: conn, Uploads: uploads}).Register(api)
 	(&program.Handler{DB: conn, Uploads: uploads, Notifier: notifier}).Register(api)
+	(&dbsync.Handler{DB: conn, MySQL: cfg.MySQL, Sync: cfg.Sync}).Register(api)
 	// 未定義的 API 路徑回 JSON 404，不要落到前端頁面。
 	api.HandleFunc("/admin/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "找不到 API")

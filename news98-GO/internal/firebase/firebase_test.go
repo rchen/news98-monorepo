@@ -143,3 +143,34 @@ func TestSync(t *testing.T) {
 		t.Errorf("no current program: %v %d", err, store.updates-n)
 	}
 }
+
+// ProgramsSynced 在過渡期（CurrentProgram 關閉）只在播出中的節目被同步時更新 current_program。
+func TestProgramsSynced(t *testing.T) {
+	db := dbtest.New(t)
+	ctx := context.Background()
+	_, err := db.Exec(`INSERT INTO programs (id, pwdt_id, start_dt, end_dt, during, title, emcee, image, updated_at) VALUES
+		(1, '', '2099-01-01 00:00', '2099-01-01 01:00', 60, 'A', 'a', '', '2026-12-01 00:00:00'),
+		(2, '', '2099-01-01 01:00', '2099-01-01 02:00', 60, 'B', 'b', '', '2026-12-03 00:00:00')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &fakeStore{data: map[string]any{"current_program": map[string]any{"id": 1, "title": "舊的"}}}
+	s := &Sync{DB: db, Store: store, ImageURL: func(p string) string { return p },
+		Now: func() time.Time { return time.Date(2099, 1, 1, 0, 30, 0, 0, time.UTC) }}
+
+	if err := s.ProgramsSynced(ctx, []int64{2}); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.data["config"].(map[string]any)["program_updated_at"]; got != "2026-12-03 00:00:00" {
+		t.Errorf("program_updated_at: %v", got)
+	}
+	if store.updates != 0 {
+		t.Errorf("current_program rewritten for a program that is not airing")
+	}
+	if err := s.ProgramsSynced(ctx, []int64{1}); err != nil {
+		t.Fatal(err)
+	}
+	if cur := store.data["current_program"].(map[string]any); store.updates != 1 || cur["title"] != "A" {
+		t.Errorf("airing program not refreshed: %v", cur)
+	}
+}
