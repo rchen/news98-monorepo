@@ -16,7 +16,9 @@ import {
   SidebarMenuSubItem,
   SidebarRail,
 } from "@/components/ui/sidebar";
-import { NAV, type NavItem } from "@/lib/nav";
+import { useMemo } from "react";
+import { useAuth } from "@/lib/auth";
+import { buildNav, type NavItem } from "@/lib/nav";
 
 /** 判斷選單項目是否對應目前頁面：路徑相同，且 href 裡的 query 參數都相符。 */
 function useIsActive() {
@@ -34,25 +36,30 @@ function useIsActive() {
   };
 }
 
+/** 子項目的連結：站內用 next/link，外部網址開新分頁。 */
+function itemLink(item: NavItem) {
+  if (item.external) return <a href={item.external} target="_blank" rel="noreferrer" />;
+  return <Link href={item.href ?? "/"} />;
+}
+
 export function AppSidebar() {
   const isActive = useIsActive();
+  const { me } = useAuth();
+  const nav = useMemo(() => buildNav(me.menu), [me.menu]);
 
   const renderItem = (item: NavItem) => {
     const Icon = item.icon;
-    if (item.children) {
+    if (item.children.length > 0) {
       return (
-        <SidebarMenuItem key={item.title}>
+        <SidebarMenuItem key={item.key}>
           <SidebarMenuButton tooltip={item.title}>
-            {Icon && <Icon />}
+            <Icon />
             <span>{item.title}</span>
           </SidebarMenuButton>
           <SidebarMenuSub>
             {item.children.map((child) => (
-              <SidebarMenuSubItem key={child.title}>
-                <SidebarMenuSubButton
-                  isActive={isActive(child.href)}
-                  render={<Link href={child.href ?? "/"} />}
-                >
+              <SidebarMenuSubItem key={child.key}>
+                <SidebarMenuSubButton isActive={isActive(child.href)} render={itemLink(child)}>
                   <span>{child.title}</span>
                 </SidebarMenuSubButton>
               </SidebarMenuSubItem>
@@ -62,13 +69,9 @@ export function AppSidebar() {
       );
     }
     return (
-      <SidebarMenuItem key={item.title}>
-        <SidebarMenuButton
-          tooltip={item.title}
-          isActive={isActive(item.href)}
-          render={<Link href={item.href ?? "/"} />}
-        >
-          {Icon && <Icon />}
+      <SidebarMenuItem key={item.key}>
+        <SidebarMenuButton tooltip={item.title} isActive={isActive(item.href)} render={itemLink(item)}>
+          <Icon />
           <span>{item.title}</span>
         </SidebarMenuButton>
       </SidebarMenuItem>
@@ -92,7 +95,7 @@ export function AppSidebar() {
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupContent>
-            <SidebarMenu>{NAV.map(renderItem)}</SidebarMenu>
+            <SidebarMenu>{nav.map(renderItem)}</SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
