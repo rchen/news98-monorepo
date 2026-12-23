@@ -15,8 +15,11 @@ import (
 
 	"news98-go/internal/config"
 	"news98-go/internal/db"
+	"news98-go/internal/firebase"
 	"news98-go/internal/migrate"
+	"news98-go/internal/program"
 	"news98-go/internal/server"
+	"news98-go/internal/upload"
 )
 
 // version 在建置時以 -ldflags "-X main.version=..." 注入。
@@ -72,7 +75,28 @@ func run() error {
 		}
 	}
 
-	handler, err := server.New(cfg, version, conn)
+	var notifier program.Notifier
+	if cfg.Firebase.Enabled() {
+		store, err := firebase.NewStore(ctx, cfg.Firebase)
+		if err != nil {
+			return err
+		}
+		sync := &firebase.Sync{
+			DB:             conn,
+			Store:          store,
+			ImageURL:       upload.New(cfg.UploadRoot, cfg.AppURL).URL,
+			CurrentProgram: cfg.Firebase.CurrentProgram,
+		}
+		notifier = sync
+		if sync.CurrentProgram {
+			go sync.RunEveryMinute(ctx)
+		}
+		slog.Info("firebase enabled", "current_program", sync.CurrentProgram)
+	} else {
+		slog.Warn("firebase not configured: program changes are not synced")
+	}
+
+	handler, err := server.New(cfg, version, conn, notifier)
 	if err != nil {
 		return err
 	}

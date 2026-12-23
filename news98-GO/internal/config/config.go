@@ -48,6 +48,9 @@ type Firebase struct {
 	CredentialsFile string
 	// DatabaseURL 是 Realtime Database 網址。GOOGLE_APPLICATION_URL。
 	DatabaseURL string
+	// CurrentProgram 為 true 時由 Go 寫入 current_program 並執行每分鐘排程。過渡期只能由一邊寫入（D18），
+	// Laravel 還在跑排程時保持 false。FIREBASE_CURRENT_PROGRAM，預設 false。
+	CurrentProgram bool
 }
 
 // Enabled 回傳是否已設定 Firebase；未設定時略過同步（本機開發用）。
@@ -123,6 +126,13 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("TRUST_PROXY: invalid boolean %q", v)
 		}
 		cfg.TrustProxy = b
+	}
+	if v := os.Getenv("FIREBASE_CURRENT_PROGRAM"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return Config{}, fmt.Errorf("FIREBASE_CURRENT_PROGRAM: invalid boolean %q", v)
+		}
+		cfg.Firebase.CurrentProgram = b
 	}
 	if v := os.Getenv("DB_AUTO_MIGRATE"); v != "" {
 		b, err := strconv.ParseBool(v)

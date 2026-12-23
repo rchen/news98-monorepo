@@ -22,6 +22,7 @@ import (
 	"news98-go/internal/link"
 	"news98-go/internal/middleware"
 	"news98-go/internal/oplog"
+	"news98-go/internal/program"
 	"news98-go/internal/rbac"
 	"news98-go/internal/setting"
 	"news98-go/internal/system"
@@ -29,7 +30,8 @@ import (
 	"news98-go/internal/webui"
 )
 
-func New(cfg config.Config, version string, conn *sql.DB) (http.Handler, error) {
+// New 組裝所有路由。notifier 是節目異動後的 Firebase 同步，nil 時不同步。
+func New(cfg config.Config, version string, conn *sql.DB, notifier program.Notifier) (http.Handler, error) {
 	mux := http.NewServeMux()
 
 	// healthz 同時檢查資料庫；資料庫無法連線時回 503，供 Docker healthcheck 使用。
@@ -60,6 +62,7 @@ func New(cfg config.Config, version string, conn *sql.DB) (http.Handler, error) 
 	(&setting.Handler{DB: conn}).Register(api)
 	(&link.Handler{DB: conn, Uploads: uploads}).Register(api)
 	(&ad.Handler{DB: conn, Uploads: uploads}).Register(api)
+	(&program.Handler{DB: conn, Uploads: uploads, Notifier: notifier}).Register(api)
 	// 未定義的 API 路徑回 JSON 404，不要落到前端頁面。
 	api.HandleFunc("/admin/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "找不到 API")

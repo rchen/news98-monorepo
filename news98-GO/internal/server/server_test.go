@@ -11,6 +11,7 @@ import (
 
 	"news98-go/internal/config"
 	"news98-go/internal/dbtest"
+	"news98-go/internal/program"
 )
 
 // laravel-admin 以 bcrypt('admin') 產生的雜湊。
@@ -25,9 +26,15 @@ type testEnv struct {
 
 func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
+	return newTestEnvWith(t, nil)
+}
+
+// newTestEnvWith 同 newTestEnv，節目異動時呼叫 notifier。
+func newTestEnvWith(t *testing.T, notifier program.Notifier) *testEnv {
+	t.Helper()
 	db := dbtest.New(t)
 	uploads := t.TempDir()
-	h, err := New(config.Config{UploadRoot: uploads, AppURL: "http://app.test"}, "test", db)
+	h, err := New(config.Config{UploadRoot: uploads, AppURL: "http://app.test"}, "test", db, notifier)
 	if err != nil {
 		t.Fatal(err)
 	}

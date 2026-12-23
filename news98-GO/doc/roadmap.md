@@ -82,29 +82,31 @@ API：
 
 API：
 
-- [ ] `GET /admin/api/programs?week=YYYY-MM-DD`：該週（台灣時間週日起）未刪除的節目
-- [ ] `GET /admin/api/programs/{id}`；`POST`、`PUT`、`DELETE`（軟刪除，回 JSON）
-- [ ] 儲存規則：日期 + 起訖時間（台灣時間）→ `start_dt`、`end_dt`（UTC）、跨午夜 +1 天、`during`、`pwdt_id`（規格 §7.3.3）
-- [ ] 驗證：名稱、日期、起訖時間必填；長度不可為 0；`ad_id` 必須是未刪除的節目廣告
-- [ ] 刪除圖片：只清 `image` 欄位（規格 §7.3.6）
-- [ ] `POST /admin/api/programs/copy-week`：複製上週到空白週（規格 §7.3.4），需登入（修正規格 §13 #2）
-- [ ] Excel 匯入（`id`、開始時間、名稱、主持人、Rundown）：不存在的 id 略過並回報
-- [ ] Excel 匯出：指定週，開始時間輸出台灣時間（修正規格 §13 #1）
+- [x] `GET /admin/api/programs?week=YYYY-MM-DD`：該週（台灣時間週日起）未刪除的節目；另回傳週的資訊（上 / 下一週、上一週節目數、是否已過去）
+- [x] `GET /admin/api/programs/{id}`、`GET …/create`、`GET …/{id}/edit`（含廣告選項）；`POST`、`PUT`、`DELETE`（軟刪除、可批次，回 JSON）
+- [x] 儲存規則：日期 + 起訖時間（台灣時間）→ `start_dt`、`end_dt`（UTC）、跨午夜 +1 天、`during`、`pwdt_id`（規格 §7.3.3）
+- [x] 驗證：名稱、日期、起訖時間必填；長度不可為 0；`ad_id` 必須是未刪除的節目廣告（編輯時維持原值不檢查）；各連結為 http(s) 網址
+- [x] 刪除圖片：只清 `image` 欄位（規格 §7.3.6）；更換圖片也不刪舊檔（複製上週的節目共用檔案）
+- [x] `POST /admin/api/programs/copy-week`：複製上週到空白週（規格 §7.3.4），需登入（修正規格 §13 #2）
+- [x] Excel 匯入（`id`、開始時間、名稱、主持人、Rundown）：不存在的 id 略過並回報；`POST /admin/api/program/import`，.xlsx 或 .csv
+- [x] Excel 匯出：指定週，開始時間輸出台灣時間（修正規格 §13 #1）；`GET /admin/api/program/export?week=YYYY-MM-DD`
 
 Firebase 與排程：
 
-- [ ] Firebase 連線（`GOOGLE_APPLICATION_CREDENTIALS`、`GOOGLE_APPLICATION_URL`）
-- [ ] 節目異動後寫 `config/program_updated_at`，並更新 `current_program`（規格 §11.1）
-- [ ] 每分鐘排程：找出目前播出的節目並更新 `current_program`（規格 §11.2）；可用環境變數關閉，避免與 Laravel 重複執行
+- [x] Firebase 連線（`GOOGLE_APPLICATION_CREDENTIALS`、`GOOGLE_APPLICATION_URL`）
+- [x] 節目異動後寫 `config/program_updated_at`，並更新 `current_program`（規格 §11.1）；複製上週、匯入也同步（Laravel 沒有）
+- [x] 每分鐘排程：找出目前播出的節目並更新 `current_program`（規格 §11.2）；`FIREBASE_CURRENT_PROGRAM=true` 才執行（預設關閉，避免與 Laravel 重複寫入）
 
 前端：
 
-- [ ] `/admin/programs/?week=...`：7 天 × 24 小時週曆，上一週 / 本週 / 下一週可任意移動（修正規格 §13 #3）
-- [ ] 空白週顯示「產生」按鈕
-- [ ] `/admin/programs/edit/?id=...`、`/admin/programs/new/`：表單（規格 §7.3.2），廣告下拉
-- [ ] 匯入、匯出按鈕
+- [x] `/admin/programs/?week=...`：7 天 × 24 小時週曆，上一週 / 本週 / 下一週可任意移動（修正規格 §13 #3）；標示今天與播出中的節目，點空格新增該時段的節目
+- [x] 空白週顯示「產生」按鈕（顯示可複製的節目數；已過去或上週沒有節目時說明原因）
+- [x] `/admin/programs/edit/?id=...`、`/admin/programs/new/`：表單（規格 §7.3.2），廣告下拉，編輯頁可刪除
+- [x] 匯入、匯出按鈕（匯入結果列出略過的列）
 
 驗收：規格 §14.5 中節目相關的項目全部通過；同一筆資料經 Go 與 Laravel 儲存後，DB 欄位與 Firebase 內容一致。
+
+- [ ] 以真正的 Firebase 專案（測試用）驗證 `program_updated_at` 與 `current_program` 的內容與 Laravel 一致（目前只有假的 Store 測試）
 
 ## 階段 7：舊版固定週節目表（依 Q1 決定是否執行）
 
@@ -121,6 +123,7 @@ Firebase 與排程：
 - [ ] 各表的同步規則：雙向（後台資料）、單向 MySQL → PostgreSQL（App 資料）、無主鍵表以全部欄位為鍵、外鍵順序
 - [ ] `news98-admin sync run`：定期執行（預設每分鐘）；可用環境變數關閉
 - [ ] 衝突與錯誤記錄（`go_sync_conflicts`），後台可檢視
+- [ ] 同步程式把節目寫進 MySQL 後，要更新 Firebase 的 `config/program_updated_at`（Go 端異動時寫入的值早於資料到達 MySQL，App 可能讀到舊資料）
 - [ ] 處理 Q9：Laravel `settings.all` 快取（同步程式把 `settings` 寫進 MySQL 後要讓它失效）
 - [ ] 測試：兩邊各自新增 / 修改 / 刪除、兩邊同時修改同一列、id 不衝突
 

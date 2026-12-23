@@ -25,6 +25,8 @@ News98（九八新聞台）的新後台，用來取代 `news98-laravel` 的 lara
 | `internal/home/` | 首頁：`News98.md`（改內容就改這個檔案） |
 | `internal/upload/` | 圖片上傳：存到 `UPLOAD_ROOT/<目錄>/`、檔名與網址規則同 Laravel，並提供 `/storage/images/` |
 | `internal/ad/` | 廣告：類型由 `?type=` 決定、軟刪除；起訖時間是台灣時間原樣儲存（Q5），不經過 `timex` 轉換 |
+| `internal/program/` | 節目週曆：CRUD、複製上週、Excel 匯入匯出；異動後呼叫 `Notifier`（Firebase） |
+| `internal/firebase/` | Firebase：`config/program_updated_at`、`current_program`、每分鐘排程（`FIREBASE_CURRENT_PROGRAM`） |
 | `internal/setting/` | 設定頁：App 讀取的 `settings` |
 | `internal/system/` | 系統管理 API：管理員、角色、權限、選單、操作紀錄（`admin_*` 資料表） |
 | `internal/webui/` | 服務前端：正式環境用 `go:embed` 的 `dist/`，開發時反向代理到 `pnpm dev` |

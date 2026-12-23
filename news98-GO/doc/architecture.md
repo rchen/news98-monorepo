@@ -72,6 +72,7 @@ web/  ── pnpm build ──▶  web/out/  ── 複製 ──▶  internal/w
 | D18 | 過渡期與 MySQL 雙向同步（Q8 的決定，實作見 Roadmap 階段 8）：(1) **ID 不衝突**：PostgreSQL 的自動編號從 1,000,000,000 起算，MySQL 照原本遞增，兩邊新增的列不會撞號；(2) **三方比對**：同步程式記錄每一列上次同步時的雜湊（`go_sync_rows`），比對兩邊現況與上次的狀態，判斷是新增、修改還是刪除（硬刪除也能偵測）；兩邊都改了同一列時以 `updated_at` 較新者為準並記錄衝突；(3) **方向**：後台資料（`ads`、`programs`、`programlists`、`programlist_weekdays`、`links`、`settings`、`admin_*`）雙向；App 產生的資料（`apns_devices`、`programables`、`online_users`）只從 MySQL 同步到 PostgreSQL；(4) 沒有主鍵的表（`programables`、`admin_*` 的關聯表）以全部欄位組合當作鍵；(5) 外鍵順序：先 `programlist_weekdays` 再 `programlists`；(6) Firebase 的 `current_program` 在過渡期只由一邊寫入（切換前由 Laravel，切換後由 Go） | 使用者選擇過渡期雙向同步，讓 Laravel 後台與 Go 後台可以並行 |
 | D19 | API 路徑 = laravel-admin 後台路徑加上 `/api`（例如 `/admin/ads/3` ↔ `/admin/api/ads/3`，CRUD 沿用 resource 路由的方法：列表 GET、新增 POST、更新 PUT、刪除 DELETE）。權限比對時把 `/admin/api` 換回 `/admin`，以 laravel-admin v1.8 `Permission::shouldPassThrough` 的規則判斷（`*` 可跨 `/`、每行可寫 `GET,PUT:/path`、`ANY` 代表所有方法）；`administrator` 角色全部通過；`auth/me`、`auth/logout` 不檢查 | 過渡期 Laravel 與 Go 共用同一份 `admin_permissions`，兩邊判斷結果一致，不需維護兩套權限 |
 | D20 | CRUD API 慣例（D19 的延伸）：表單選項放在 laravel-admin 的頁面路徑 `GET …/create`、`GET …/{id}/edit`（後者同時回傳資料）；批次刪除用 laravel-admin 的格式 `DELETE …/1,2,3`；時間欄位回傳台灣時間字串 `YYYY-MM-DD HH:MM:SS`（NULL 為空字串）。選單排序：laravel-admin 是 `POST /admin/auth/menu` 帶 `_order`，Go 版的 POST 是新增，排序改用 `PUT /admin/api/auth/menu`（同路徑），依前序走訪設定 `order` = 1, 2, 3…；刪除選單會一起刪除底下的項目。系統管理另加 laravel-admin 沒有的保護：不能刪除自己與 id 1、不能移除自己的 `administrator` 角色；防止權限提升：非 `administrator` 只能把自己擁有的角色與權限指派給帳號或角色（移除不限）、不能修改自己擁有的權限、不能修改或刪除 `administrator` 的帳號與角色；`administrator` 角色不能刪除、slug 不能修改；權限的 HTTP 路徑必填（laravel-admin 中方法與路徑都空白代表允許全部，容易誤設）；改別人的密碼時該帳號的 session 全部登出；帳號唯一性不分大小寫 | 只開放「編輯管理員」頁面權限的角色也能載入表單選項，權限判斷與 laravel-admin 一致；laravel-admin 中只要能進入管理員、角色或權限頁，就能把自己升級為全部權限；這些限制讓「可以管理帳號」不等於「擁有全部權限」 |
+| D21 | 節目與 Firebase（階段 6）：(1) 節目圖片更換或清除時不刪舊檔（複製上週會讓多筆節目共用同一個檔案）；(2) Firebase 操作抽成 `firebase.Store` 介面，正式環境用 SDK，測試用記憶體實作；(3) 節目異動（含 Laravel 不會同步的「複製上週」與 Excel 匯入）後在背景寫 `config/program_updated_at`，不拖慢後台請求，失敗只記錄；(4) `current_program` 與每分鐘排程由 `FIREBASE_CURRENT_PROGRAM` 控制，預設關閉（D18 (6)：過渡期只由 Laravel 寫）；(5) 排程直接放在 `internal/firebase`（只有這一個工作），不另設 `internal/scheduler` | Laravel 的 retainable 也保留舊檔；App 依 `program_updated_at` 重新讀取，複製或匯入後不通知會讓 App 看不到新節目 |
 
 新增的資料表（只能新增，不能改既有表）：
 
@@ -90,8 +91,7 @@ internal/db/               連線、交易 helper、時區轉換
 internal/auth/             登入、session、密碼
 internal/rbac/             權限比對、選單過濾
 internal/upload/           上傳、檔名、URL 產生
-internal/firebase/         config/*_updated_at、current_program
-internal/scheduler/        每分鐘排程
+internal/firebase/         config/*_updated_at、current_program、每分鐘排程（D21）
 internal/modules/<模組>/   handler.go（HTTP）、store.go（SQL）、model.go
 internal/webui/            前端靜態檔
 web/src/app/<頁面>/        前端頁面
