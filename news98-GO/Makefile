@@ -1,6 +1,8 @@
 # News98 Go 後台
 #
 #   make build     打包前端（pnpm build）並編譯成單一執行檔 bin/news98-admin
+#   make build-linux  同上，但編譯正式主機用的 bin/news98-admin-linux-$(DEPLOY_ARCH)（預設 amd64）
+#   make deploy DEPLOY_HOST=<ssh 主機>  部署到正式主機（deploy/deploy.sh，見 doc/deploy.md）
 #   make run       執行 bin/news98-admin（使用打包進去的前端）
 #   make dev-api   開發：執行 Go API，/admin/ 頁面代理到 pnpm dev
 #   make dev-web   開發：執行 Next.js dev server（http://localhost:3000/admin/）
@@ -27,16 +29,24 @@ PKGS    := ./cmd/... ./internal/...
 DIST    := internal/webui/dist
 # 上傳圖片的目錄；.env 有設定 UPLOAD_ROOT 時以 .env 為準。
 UPLOAD_ROOT ?= storage/images
+DEPLOY_ARCH ?= amd64
 
 ifneq (,$(wildcard .env))
 include .env
 export
 endif
 
-.PHONY: build web embed run dev-api dev-web test fmt clean db-up db-down db-psql migrate db-seed docker mysql-up mysql-schema mysql-cli sync-import sync-run
+.PHONY: build build-linux deploy web embed run dev-api dev-web test fmt clean db-up db-down db-psql migrate db-seed docker mysql-up mysql-schema mysql-cli sync-import sync-run
 
 build: embed
 	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/news98-admin ./cmd/admin
+
+build-linux: embed
+	CGO_ENABLED=0 GOOS=linux GOARCH=$(DEPLOY_ARCH) $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/news98-admin-linux-$(DEPLOY_ARCH) ./cmd/admin
+
+deploy:
+	@test -n "$(DEPLOY_HOST)" || { echo "usage: make deploy DEPLOY_HOST=<ssh 主機>"; exit 2; }
+	DEPLOY_ARCH=$(DEPLOY_ARCH) deploy/deploy.sh $(DEPLOY_HOST)
 
 web:
 	cd web && pnpm install --frozen-lockfile && pnpm build

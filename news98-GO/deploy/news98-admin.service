@@ -1,0 +1,34 @@
+# News98 Go 後台的 systemd 服務（doc/deploy.md）。
+#
+#   sudo install -m 644 news98-admin.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now news98-admin
+#   journalctl -u news98-admin -f      # 日誌
+#
+# 以 www-data 執行：和 Laravel（PHP-FPM）共用圖片目錄與 Firebase 憑證檔，權限才一致。
+
+[Unit]
+Description=News98 admin (Go)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+EnvironmentFile=/etc/news98-admin/env
+ExecStart=/opt/news98-admin/current/news98-admin
+Restart=on-failure
+RestartSec=5
+# 服務收到 SIGTERM 後最多等 10 秒讓請求結束（cmd/admin/main.go）
+TimeoutStopSec=20
+SyslogIdentifier=news98-admin
+# 上傳的圖片要讓 nginx 與 Laravel 讀得到
+UMask=0022
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

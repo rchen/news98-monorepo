@@ -133,11 +133,16 @@ App 已不使用 `/api/programlist`、`/api/programlist_weekdays` 與 `config/pr
 
 ## 階段 9：上線
 
-- [ ] 正式環境設定：`Secure` cookie、反向代理（nginx）、systemd 服務、日誌
-- [ ] 部署腳本：`make build` 產出單一執行檔，上傳並重啟
-- [ ] 試營運：Go 後台掛在其他路徑或子網域，與 Laravel 後台並行
-- [ ] 資料比對：每個模組由 Go 儲存後，比對 `/api/*` 輸出與 Firebase 內容（規格 §14.4）
-- [ ] iOS / Android 實機驗證
-- [ ] 停用 Laravel 的 `schedule:run` 中的 `ProgramFirebase`，改由 Go 排程
+部署方式見 D23，實際步驟見 [deploy.md](deploy.md)。
+
+- [x] 正式環境設定：`Secure` cookie（`APP_ENV=production`，正式站已是 HTTPS）、nginx（`deploy/nginx/`）、systemd 服務（`deploy/news98-admin.service`）、日誌（journald）、設定範本（`deploy/env.production.example`）
+- [x] 部署腳本：`make deploy DEPLOY_HOST=…`（`make build-linux` 交叉編譯 → 上傳 → 切換版本 → 重啟 → 健康檢查，失敗自動退回）
+- [x] Laravel 的 `ProgramFirebase` 排程加上開關 `FIREBASE_CURRENT_PROGRAM_SCHEDULE`（**需要部署 news98-laravel**）
+- [ ] 主機準備：PostgreSQL、同步用 MySQL 帳號、`/etc/news98-admin/env`、systemd（deploy.md §2）
+- [ ] 第一次部署與 `sync import`，第一輪同步沒有變動後開啟 `SYNC_ENABLED`（deploy.md §2.4，同時完成階段 8 最後一項）
+- [ ] 試營運：`https://appmg.news98.com.tw:8443/admin/`，與 Laravel 後台並行（deploy.md §4）
+- [ ] 資料比對：每個模組由 Go 儲存後，比對 `/api/*` 輸出與 Firebase 內容（規格 §14.4，deploy.md §4.1）
+- [ ] iOS / Android 實機驗證（deploy.md §4.2）
+- [ ] 停用 Laravel 的 `ProgramFirebase` 排程（`FIREBASE_CURRENT_PROGRAM_SCHEDULE=false`），改由 Go 排程（`FIREBASE_CURRENT_PROGRAM=true`）
 - [ ] 從 `admin_menu` 移除「固定週節目表」「節目時段」的選單項目（Go 後台沒有這兩頁，Q1）
-- [ ] 切換 `/admin` 到 Go 服務；保留 Laravel 後台一段時間以便回退
+- [ ] 切換 `/admin` 到 Go 服務（`deploy/nginx/news98-admin-cutover.conf`）；保留 Laravel 後台一段時間以便回退

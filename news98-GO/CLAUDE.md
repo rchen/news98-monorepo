@@ -33,13 +33,16 @@ News98（九八新聞台）的新後台，用來取代 `news98-laravel` 的 lara
 | `internal/system/` | 系統管理 API：管理員、角色、權限、選單、操作紀錄（`admin_*` 資料表） |
 | `internal/webui/` | 服務前端：正式環境用 `go:embed` 的 `dist/`，開發時反向代理到 `pnpm dev` |
 | `web/` | Next.js 前端（App Router、TypeScript、Tailwind CSS 4、shadcn/ui） |
-| `doc/` | 規劃與規格文件 |
+| `doc/` | 規劃與規格文件；部署與上線步驟在 `doc/deploy.md` |
+| `deploy/` | 正式環境：systemd 服務、nginx 設定、設定範本、`deploy.sh`（部署 / 退回） |
 | `Dockerfile`、`compose.yaml` | 映像檔（執行環境 Ubuntu 26.04 LTS）、本機 PostgreSQL + 後台 |
 
 ## 指令
 
 ```sh
 make build     # pnpm build → 複製 web/out 到 internal/webui/dist → 編譯 bin/news98-admin
+make build-linux                 # 同上，交叉編譯正式主機用的 bin/news98-admin-linux-amd64
+make deploy DEPLOY_HOST=<主機>   # 部署到正式主機（doc/deploy.md）；退回上一版：deploy/deploy.sh <主機> --rollback
 make run       # 執行 bin/news98-admin，打開 http://localhost:8080/admin/
 make dev-web   # 終端機 1：Next.js dev server（:3000）
 make dev-api   # 終端機 2：Go 服務（:8080），/admin/ 頁面代理到 :3000，開發時一律從 :8080 進入
