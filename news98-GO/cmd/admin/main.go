@@ -4,14 +4,17 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"news98-go/internal/config"
+	"news98-go/internal/db"
 	"news98-go/internal/server"
 )
 
@@ -19,6 +22,15 @@ import (
 var version = "dev"
 
 func main() {
+	// `news98-admin healthcheck`：給 Docker HEALTHCHECK 用，執行映像檔不需要另外安裝 curl。
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		if err := healthcheck(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
 
@@ -34,7 +46,17 @@ func run() error {
 		return err
 	}
 
-	handler, err := server.New(cfg, version)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	conn, err := db.Open(ctx, cfg.DB)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	slog.Info("database connected", "host", cfg.DB.Host, "port", cfg.DB.Port, "database", cfg.DB.Database)
+
+	handler, err := server.New(cfg, version, conn)
 	if err != nil {
 		return err
 	}
@@ -44,9 +66,6 @@ func run() error {
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -66,4 +85,25 @@ func run() error {
 		defer cancel()
 		return srv.Shutdown(shutdownCtx)
 	}
+}
+
+// healthcheck 呼叫本機的 /admin/api/healthz，非 200 視為失敗。
+func healthcheck() error {
+	addr := os.Getenv("ADDR")
+	if addr == "" {
+		addr = ":8080"
+	}
+	if strings.HasPrefix(addr, ":") {
+		addr = "127.0.0.1" + addr
+	}
+	client := http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get("http://" + addr + "/admin/api/healthz")
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("healthz: %s", resp.Status)
+	}
+	return nil
 }

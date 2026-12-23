@@ -633,7 +633,7 @@ if 該週已有未刪除的節目: 不做事
 
 Go 版注意：
 
-- MySQL 連線參數用 `parseTime=true&loc=UTC`，程式內以 `time.LoadLocation("Asia/Taipei")` 轉換顯示。
+- Go 版改用 PostgreSQL（見 architecture.md D14）：連線 `timezone=UTC`，時間欄位用 `timestamp`（無時區）存 UTC，程式內以 `time.LoadLocation("Asia/Taipei")` 轉換顯示。
 - 廣告時間目前沒有時區語意，App 端如何解讀要先確認（iOS / Android 的廣告有效期判斷），Go 版不要改變儲存方式。
 
 ---

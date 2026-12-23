@@ -8,6 +8,8 @@
 package server
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -17,11 +19,19 @@ import (
 	"news98-go/internal/webui"
 )
 
-func New(cfg config.Config, version string) (http.Handler, error) {
+func New(cfg config.Config, version string, conn *sql.DB) (http.Handler, error) {
 	mux := http.NewServeMux()
 
+	// healthz 同時檢查資料庫；資料庫無法連線時回 503，供 Docker healthcheck 使用。
 	mux.HandleFunc("GET /admin/api/healthz", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": version})
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := conn.PingContext(ctx); err != nil {
+			slog.Error("healthz: database ping", "err", err)
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "資料庫無法連線", "version": version})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": version, "database": "ok"})
 	})
 	// 未定義的 API 路徑回 JSON 404，不要落到前端頁面。
 	mux.HandleFunc("/admin/api/", func(w http.ResponseWriter, r *http.Request) {

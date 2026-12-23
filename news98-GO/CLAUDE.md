@@ -15,10 +15,12 @@ News98（九八新聞台）的新後台，用來取代 `news98-laravel` 的 lara
 | --- | --- |
 | `cmd/admin/` | 執行檔進入點 |
 | `internal/config/` | 環境變數設定 |
+| `internal/db/` | PostgreSQL 連線池、交易 helper |
 | `internal/server/` | 路由、middleware、API handler |
 | `internal/webui/` | 服務前端：正式環境用 `go:embed` 的 `dist/`，開發時反向代理到 `pnpm dev` |
 | `web/` | Next.js 前端（App Router、TypeScript、Tailwind CSS 4、shadcn/ui） |
 | `doc/` | 規劃與規格文件 |
+| `Dockerfile`、`compose.yaml` | 映像檔（執行環境 Ubuntu 26.04 LTS）、本機 PostgreSQL + 後台 |
 
 ## 指令
 
@@ -28,8 +30,12 @@ make run       # 執行 bin/news98-admin，打開 http://localhost:8080/admin/
 make dev-web   # 終端機 1：Next.js dev server（:3000）
 make dev-api   # 終端機 2：Go 服務（:8080），/admin/ 頁面代理到 :3000，開發時一律從 :8080 進入
 make test      # go vet + go test + pnpm lint
+make db-up     # 啟動本機 PostgreSQL（docker compose），make dev-api / run 之前先執行
+make db-psql   # 進入本機 DB 的 psql
+make docker    # 建置 Docker 映像檔；docker compose up -d --build 則同時啟動 DB 與後台
 ```
 
+- 本機設定：`cp .env.example .env`，Makefile 會自動載入 `.env`。服務啟動時會連線並 ping DB，連不上就結束。
 - Go 套件路徑一律寫 `./cmd/... ./internal/...`，不要用 `./...`（會掃描 `web/node_modules`）。
 - 新增 shadcn 元件：`cd web && pnpm dlx shadcn@latest add <元件>`。
 
@@ -37,11 +43,11 @@ make test      # go vet + go test + pnpm lint
 
 ### Go
 
-- 只用標準函式庫：路由用 `net/http` 的 `ServeMux`（方法與路徑樣式，例如 `GET /admin/api/ads/{id}`），資料庫用 `database/sql`，日誌用 `log/slog`。不使用 web 框架與 ORM。
-- 允許的外部套件只有標準函式庫做不到的：MySQL driver、`golang.org/x/crypto/bcrypt`、Excel、Firebase。新增其他套件前先在 `doc/architecture.md` 記錄理由。
+- 只用標準函式庫：路由用 `net/http` 的 `ServeMux`（方法與路徑樣式，例如 `GET /admin/api/ads/{id}`），資料庫用 `database/sql`（driver 為 pgx 的 `stdlib`，SQL 參數用 `$1`、`$2`），日誌用 `log/slog`。不使用 web 框架與 ORM。
+- 允許的外部套件只有標準函式庫做不到的：PostgreSQL driver（`github.com/jackc/pgx/v5`）、`golang.org/x/crypto/bcrypt`、Excel、Firebase。新增其他套件前先在 `doc/architecture.md` 記錄理由。
 - SQL 直接寫在程式裡，用參數化查詢，不要拼接字串。
 - 錯誤回應一律是 JSON `{"error": "訊息"}`，訊息用繁體中文，給後台使用者看。
-- 時間在 DB 以 UTC 儲存，顯示與輸入是台灣時間（`Asia/Taipei`），規則見 `doc/laravel-admin-spec.md` §9。
+- 時間在 DB 以 UTC 儲存（連線的 `TimeZone` 固定為 UTC），顯示與輸入是台灣時間（`Asia/Taipei`），規則見 `doc/laravel-admin-spec.md` §9。
 
 ### 前端
 
@@ -53,6 +59,6 @@ make test      # go vet + go test + pnpm lint
 
 ### 和現有系統的相容性
 
-- 和 `news98-laravel` 共用同一個 MySQL 資料庫，**不能改動既有資料表的結構**。需要新表時加上 migration，並在 `doc/architecture.md` 記錄。
+- 資料庫是 PostgreSQL（D14），資料表結構沿用 `news98-laravel` 的 MySQL schema，**不能改動既有資料表的結構**（欄位名稱、型別語意）。需要新表時加上 migration，並在 `doc/architecture.md` 記錄。
 - 異動資料時要更新 `updated_at`；廣告、節目、時段一律軟刪除（`is_delete`），App 的增量同步依賴這兩點。
 - 圖片的實體路徑與 URL 規則不能變（`doc/laravel-admin-spec.md` §10）。

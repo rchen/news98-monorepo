@@ -4,7 +4,7 @@
 
 - 取代 `news98-laravel` 的 laravel-admin 後台（`/admin`），功能與 [laravel-admin-spec.md](laravel-admin-spec.md) 相同，並修正其中列出的已知問題。
 - 部署只有一個執行檔、一個服務：Go 同時提供 API 和前端頁面，不另外跑 Node.js。
-- 和現有 Laravel API 共用同一個 MySQL 資料庫，過渡期間兩邊可以同時運作，App 不受影響。
+- 資料庫使用 PostgreSQL（D14），資料表結構沿用現有 MySQL schema；過渡期間與 Laravel API 的資料共用方式見 Q8，App 不受影響。
 
 ## 2. 整體架構
 
@@ -17,7 +17,7 @@ bin/news98-admin（Go）
   ├─ /admin/...       Next.js 靜態匯出的頁面（go:embed）
   └─ 排程             每分鐘更新 Firebase current_program
         │
-        ├─ MySQL（與 news98-laravel 共用）
+        ├─ PostgreSQL（schema 沿用 news98-laravel，見 D14、Q8）
         ├─ 圖片目錄（與 news98-laravel 共用，storage/app/public/images）
         └─ Firebase Realtime Database
 ```
@@ -51,7 +51,7 @@ web/  ── pnpm build ──▶  web/out/  ── 複製 ──▶  internal/w
 | # | 決策 | 理由 |
 | --- | --- | --- |
 | D1 | 後端只用 Go 標準函式庫：`net/http`（Go 1.22+ 的路由樣式）、`database/sql`、`log/slog`、`html`、`crypto/*` | 需求是「原生 Go」；標準函式庫已足夠，依賴少、升級容易 |
-| D2 | 允許的外部套件：`github.com/go-sql-driver/mysql`、`golang.org/x/crypto/bcrypt`、`github.com/xuri/excelize/v2`、`firebase.google.com/go/v4` | 標準函式庫沒有 MySQL driver、bcrypt、xlsx、Firebase |
+| D2 | 允許的外部套件：`github.com/jackc/pgx/v5`（只用 `stdlib`，透過 `database/sql`）、`golang.org/x/crypto/bcrypt`、`github.com/xuri/excelize/v2`、`firebase.google.com/go/v4` | 標準函式庫沒有 PostgreSQL driver、bcrypt、xlsx、Firebase。pgx 是維護最活躍的 PostgreSQL driver（`lib/pq` 已進入維護模式） |
 | D3 | 不用 ORM，SQL 手寫並集中在各模組的 `store.go` | 要精準對應既有 schema（包含奇怪的欄位與型別），手寫最清楚 |
 | D4 | 前端 Next.js 靜態匯出，所有資料在瀏覽器端用 `fetch` 取得 | 靜態匯出才能打包進 Go，不需要 Node.js 服務 |
 | D5 | 需要 ID 的頁面用 query string（`/admin/ads/edit/?id=3`） | 靜態匯出不支援執行期才知道的動態路由 |
@@ -63,6 +63,8 @@ web/  ── pnpm build ──▶  web/out/  ── 複製 ──▶  internal/w
 | D11 | 檔案上傳用 `multipart/form-data`，存到和 Laravel 相同的目錄，檔名規則相同 | App 拿到的圖片網址不變 |
 | D12 | 前端 UI：shadcn/ui（`base-nova` 樣式，Base UI 元件）、lucide 圖示、系統字型（含 PingFang TC / Noto Sans TC） | 不需在打包時下載字型 |
 | D13 | 設定一律用環境變數（見 `.env.example`） | 單一執行檔部署 |
+| D14 | 資料庫改用 PostgreSQL（本機與 Docker 用 `postgres:19`）。連線設定 `DB_HOST`、`DB_PORT`、`DB_DATABASE`、`DB_USERNAME`、`DB_PASSWORD`、`DB_SSLMODE`；連線 `timezone=UTC`；啟動時 ping，失敗即結束；`/admin/api/healthz` 也會 ping DB，失敗回 503 | 需求決定。表與欄位名稱沿用 Laravel 的 MySQL schema，型別對應見 Q8 |
+| D15 | Docker：多階段建置（`node:24` 打包前端 → `golang:1.27` 編譯 `CGO_ENABLED=0` 的靜態執行檔），執行環境為 Ubuntu 最新 LTS（`ubuntu:26.04`），非 root 使用者執行；`HEALTHCHECK` 用執行檔自己的 `healthcheck` 子命令，不需安裝 curl。`compose.yaml` 提供本機 PostgreSQL + 後台 | 仍是單一服務；執行映像檔只多 `ca-certificates`、`tzdata` |
 
 新增的資料表（只能新增，不能改既有表）：
 
@@ -99,5 +101,6 @@ web/src/lib/api.ts         API 呼叫
 | Q3 | 部署位置：同一台 GCE 主機、同一個網域的 `/admin`？ | 圖片目錄是否能直接存取、反向代理設定 |
 | Q4 | 正式站的 `admin_menu`、角色與權限資料 | 選單與權限是否要沿用 DB 設定，或改成寫死在前端 |
 | Q5 | App 如何解讀廣告的 `start_datetime` / `end_datetime`（無時區） | 廣告時間的輸入與顯示 |
-| Q6 | MySQL 版本與連線資訊 | driver 參數、測試環境 |
+| Q6 | 正式環境 PostgreSQL 的版本、主機與連線資訊（是否用 Cloud SQL、`sslmode`） | 部署設定 |
 | Q7 | news98-GO 是否要有自己的 GitHub repository（再以 submodule 引用） | 目前直接放在 monorepo 根目錄的 repository |
+| Q8 | 改用 PostgreSQL 後，和 `news98-laravel`（目前是 MySQL）如何共用資料？選項：(a) Laravel 也改連 PostgreSQL（Laravel 9 支援 `pgsql`），一次性把 MySQL 資料搬過去（例如 `pgloader`）；(b) Go 接手 App 用的 `/api/*`，Laravel 退役；(c) 過渡期雙向同步。另外要決定型別對應：`TINYINT(1)` → `boolean` 或 `smallint`、`DATETIME`/`TIMESTAMP` → `timestamp`（UTC，無時區）、`AUTO_INCREMENT` → `identity`，以及 `admin_*` 表 | 過渡期能否與 Laravel 並行、階段 8 的上線步驟、migration 的 baseline |

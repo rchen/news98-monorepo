@@ -1,0 +1,49 @@
+# 本機開發 / 測試用。
+#
+#   docker compose up -d db      只啟動 PostgreSQL（搭配 make dev-api）
+#   docker compose up -d --build 啟動 PostgreSQL + Go 後台（http://localhost:8080/admin/）
+#
+# 連線資訊讀取 .env（見 .env.example），未設定時使用下方預設值。
+
+services:
+  db:
+    image: postgres:19
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-news98}
+      POSTGRES_USER: ${DB_USERNAME:-news98}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-news98}
+      TZ: UTC
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      args:
+        VERSION: ${VERSION:-dev}
+    image: news98-admin:${VERSION:-dev}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ADDR: :8080
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE:-news98}
+      DB_USERNAME: ${DB_USERNAME:-news98}
+      DB_PASSWORD: ${DB_PASSWORD:-news98}
+      DB_SSLMODE: disable
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:

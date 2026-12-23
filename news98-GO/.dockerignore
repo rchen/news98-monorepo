@@ -1,0 +1,13 @@
+# 只送建置需要的檔案進 build context
+.git
+.env
+.env.*
+!.env.example
+bin/
+doc/
+web/node_modules/
+web/.next/
+web/out/
+internal/webui/dist/*
+!internal/webui/dist/.gitkeep
+**/.DS_Store

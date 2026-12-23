@@ -5,6 +5,11 @@
 #   make dev-api   開發：執行 Go API，/admin/ 頁面代理到 pnpm dev
 #   make dev-web   開發：執行 Next.js dev server（http://localhost:3000/admin/）
 #   make test      Go 測試 + 前端 lint
+#   make db-up     啟動本機 PostgreSQL（docker compose）
+#   make db-down   停止本機 PostgreSQL（保留資料）
+#   make docker    建置 Docker 映像檔 news98-admin:$(VERSION)
+#
+# 若有 .env，其中的變數會匯出給 make run / make dev-api。
 #
 # 注意：Go 套件路徑只用 ./cmd/... ./internal/...，不要用 ./...，
 # 否則 go 會掃描 web/node_modules。
@@ -15,7 +20,12 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 PKGS    := ./cmd/... ./internal/...
 DIST    := internal/webui/dist
 
-.PHONY: build web embed run dev-api dev-web test fmt clean
+ifneq (,$(wildcard .env))
+include .env
+export
+endif
+
+.PHONY: build web embed run dev-api dev-web test fmt clean db-up db-down db-psql docker
 
 build: embed
 	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/news98-admin ./cmd/admin
@@ -40,6 +50,18 @@ test:
 	$(GO) vet $(PKGS)
 	$(GO) test $(PKGS)
 	cd web && pnpm lint
+
+db-up:
+	docker compose up -d --wait db
+
+db-down:
+	docker compose stop db
+
+db-psql:
+	docker compose exec db sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+
+docker:
+	docker build -t news98-admin:$(VERSION) --build-arg VERSION=$(VERSION) .
 
 fmt:
 	gofmt -w cmd internal

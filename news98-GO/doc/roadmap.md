@@ -14,13 +14,17 @@
 
 ## 階段 1：基礎建設
 
-- [ ] 設定：`DB_HOST`、`DB_PORT`、`DB_DATABASE`、`DB_USERNAME`、`DB_PASSWORD`、`APP_URL`、`APP_ENV`、`UPLOAD_ROOT`、`GOOGLE_APPLICATION_CREDENTIALS`、`GOOGLE_APPLICATION_URL`，並更新 `.env.example`
-- [ ] MySQL 連線（`parseTime=true&loc=UTC`），啟動時 ping；`internal/db` 交易 helper
+- [x] DB 設定：`DB_HOST`、`DB_PORT`、`DB_DATABASE`、`DB_USERNAME`、`DB_PASSWORD`、`DB_SSLMODE`，並更新 `.env.example`
+- [ ] 其他設定：`APP_URL`、`APP_ENV`、`UPLOAD_ROOT`、`GOOGLE_APPLICATION_CREDENTIALS`、`GOOGLE_APPLICATION_URL`，並更新 `.env.example`
+- [x] PostgreSQL 連線（pgx `stdlib`、`timezone=UTC`），啟動時 ping；`internal/db` 交易 helper（D14）
+- [x] Docker：`Dockerfile`（執行環境 `ubuntu:26.04`）、`compose.yaml`（`postgres:19` + 後台）、`make db-up` / `make docker`（D15）
+- [ ] 決定 Q8：與 Laravel 共用資料的方式、MySQL → PostgreSQL 型別對應
+- [ ] PostgreSQL 版的 baseline schema（依 Q8 從 Laravel 的 MySQL schema 轉換）與資料搬移腳本
 - [ ] 時區 helper：UTC ↔ `Asia/Taipei`、「台灣時間週日 00:00 起算的週」計算（規格 §9）
 - [ ] Migration 機制（只用於新增的表）：`go_admin_sessions`（D6）
 - [ ] `internal/httpx`：JSON 回應、錯誤格式（D9）、分頁 / 排序參數（D10）、表單驗證錯誤
 - [ ] Middleware：panic recover、request id、CSRF header 檢查（D7）
-- [ ] 本機開發用 docker compose（MySQL，匯入正式站 schema 與測試資料）
+- [ ] 本機 DB 匯入 baseline schema 與測試資料
 - [ ] 測試：handler 測試用 `httptest`；store 測試連測試用 DB
 - [ ] 前端共用：版面（側邊選單 + 頂部列）、資料表格（分頁、排序、篩選）、表單欄位、確認對話框、toast、載入與錯誤狀態
 
