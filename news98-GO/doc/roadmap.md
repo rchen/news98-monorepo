@@ -56,7 +56,7 @@ API：
 
 - [x] 管理員 `/admin/auth/users/`：列表（搜尋帳號或名稱）、新增、編輯（角色、權限多選）、刪除與批次刪除（D20）
 - [x] 角色 `/admin/auth/roles/`：CRUD、權限多選；Administrator 角色不能刪除、slug 不能修改
-- [ ] 權限 `/admin/auth/permissions/`：CRUD（HTTP 方法多選、路徑多行）
+- [x] 權限 `/admin/auth/permissions/`：CRUD（HTTP 方法多選、路徑多行）；非 administrator 只能指派自己擁有的角色與權限（D20）
 - [ ] 選單 `/admin/auth/menu/`：樹狀檢視、拖曳排序、新增 / 編輯 / 刪除、綁定角色
 - [ ] 操作紀錄 `/admin/auth/logs/`：列表、依使用者 / 方法 / 路徑 / IP 篩選、刪除
 

@@ -81,6 +81,10 @@ func TestRolesNonAdministrator(t *testing.T) {
 	if code != 422 || body["fields"].(map[string]any)["slug"] == nil {
 		t.Errorf("take administrator slug: %d %v", code, body)
 	}
+	code, body = e.do(t, editor, "PUT", "/admin/api/auth/roles/2", `{"slug":"editor","name":"編輯","permissions":[1,2,4,6,50]}`)
+	if code != 422 || body["fields"].(map[string]any)["permissions"] != "只能加入自己擁有的權限" {
+		t.Errorf("add permission not held: %d %v", code, body)
+	}
 	if code, body := e.do(t, editor, "PUT", "/admin/api/auth/roles/2", `{"slug":"editor","name":"編輯部","permissions":[2,4,6,50]}`); code != 200 {
 		t.Errorf("edit own role: %d %v", code, body)
 	}

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"news98-go/internal/auth"
 	"news98-go/internal/db"
 	"news98-go/internal/httpx"
 	"news98-go/internal/rbac"
@@ -163,7 +164,8 @@ type roleInput struct {
 }
 
 // validateRole 驗證輸入；id 為 0 代表新增。current 是更新前的 slug。
-func (h *Handler) validateRole(ctx context.Context, in *roleInput, id int64, current string, access rbac.Access) (*httpx.Validator, error) {
+// actorID 是目前登入的使用者。
+func (h *Handler) validateRole(ctx context.Context, in *roleInput, id int64, current string, actorID int64, access rbac.Access) (*httpx.Validator, error) {
 	in.Slug, in.Name = strings.TrimSpace(in.Slug), strings.TrimSpace(in.Name)
 	in.Permissions = uniqueIDs(in.Permissions)
 
@@ -184,6 +186,21 @@ func (h *Handler) validateRole(ctx context.Context, in *roleInput, id int64, cur
 	}
 	v.Check(ok, "permissions", "權限不存在")
 
+	// 防止權限提升：非 administrator 只能加入自己擁有的權限。
+	if !access.IsAdministrator() {
+		var before []int64
+		if id != 0 {
+			if before, err = rolePermissions.ids(ctx, h.DB, id); err != nil {
+				return nil, err
+			}
+		}
+		g, err := loadGrants(ctx, h.DB, actorID)
+		if err != nil {
+			return nil, err
+		}
+		checkGrant(v, "permissions", before, in.Permissions, g.permissions, "只能加入自己擁有的權限")
+	}
+
 	// administrator 角色的 slug 決定誰有全部權限，不能改掉；非 administrator 也不能建立或改成這個 slug。
 	if current == rbac.AdministratorSlug {
 		v.Check(in.Slug == rbac.AdministratorSlug, "slug", "不能修改 Administrator 角色的 slug")
@@ -200,7 +217,8 @@ func (h *Handler) createRole(w http.ResponseWriter, r *http.Request) {
 	if !httpx.Decode(w, r, &in) {
 		return
 	}
-	v, err := h.validateRole(r.Context(), &in, 0, "", access)
+	me, _ := auth.UserFrom(r.Context())
+	v, err := h.validateRole(r.Context(), &in, 0, "", me.ID, access)
 	if err != nil {
 		httpx.InternalError(w, r, err)
 		return
@@ -258,7 +276,8 @@ func (h *Handler) updateRole(w http.ResponseWriter, r *http.Request) {
 	if !httpx.Decode(w, r, &in) {
 		return
 	}
-	v, err := h.validateRole(r.Context(), &in, id, current, access)
+	me, _ := auth.UserFrom(r.Context())
+	v, err := h.validateRole(r.Context(), &in, id, current, me.ID, access)
 	if err != nil {
 		httpx.InternalError(w, r, err)
 		return

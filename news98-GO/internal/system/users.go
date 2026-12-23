@@ -196,7 +196,8 @@ type userInput struct {
 }
 
 // validateUser 驗證輸入。id 為 0 代表新增（密碼必填）；更新時密碼留白代表不改。
-func (h *Handler) validateUser(ctx context.Context, in *userInput, id int64, access rbac.Access) (*httpx.Validator, error) {
+// actorID 是目前登入的使用者。
+func (h *Handler) validateUser(ctx context.Context, in *userInput, id, actorID int64, access rbac.Access) (*httpx.Validator, error) {
 	in.Username = strings.TrimSpace(in.Username)
 	in.Name = strings.TrimSpace(in.Name)
 	in.Roles, in.Permissions = uniqueIDs(in.Roles), uniqueIDs(in.Permissions)
@@ -234,21 +235,23 @@ func (h *Handler) validateUser(ctx context.Context, in *userInput, id int64, acc
 	}
 	v.Check(ok, "permissions", "權限不存在")
 
-	// 只有 administrator 可以指派或移除 administrator 角色，避免有「管理員」頁權限的人自行升級。
+	// 防止權限提升：非 administrator 只能指派自己擁有的角色與權限（administrator 角色也因此無法指派）。
 	if !access.IsAdministrator() {
-		adminRole, err := administratorRoleID(ctx, h.DB)
-		if err != nil {
-			return nil, err
-		}
-		var before []int64
+		var beforeRoles, beforePerms []int64
 		if id != 0 {
-			if before, err = userRoles.ids(ctx, h.DB, id); err != nil {
+			if beforeRoles, err = userRoles.ids(ctx, h.DB, id); err != nil {
+				return nil, err
+			}
+			if beforePerms, err = userPermissions.ids(ctx, h.DB, id); err != nil {
 				return nil, err
 			}
 		}
-		if adminRole != 0 && slices.Contains(in.Roles, adminRole) != slices.Contains(before, adminRole) {
-			v.Add("roles", "只有 Administrator 可以指派或移除 Administrator 角色")
+		g, err := loadGrants(ctx, h.DB, actorID)
+		if err != nil {
+			return nil, err
 		}
+		checkGrant(v, "roles", beforeRoles, in.Roles, g.roles, "只能指派自己擁有的角色")
+		checkGrant(v, "permissions", beforePerms, in.Permissions, g.permissions, "只能指派自己擁有的權限")
 	}
 	return v, nil
 }
@@ -256,11 +259,12 @@ func (h *Handler) validateUser(ctx context.Context, in *userInput, id int64, acc
 // createUser：POST /admin/api/auth/users
 func (h *Handler) createUser(w http.ResponseWriter, r *http.Request) {
 	access, _ := rbac.AccessFrom(r.Context())
+	me, _ := auth.UserFrom(r.Context())
 	var in userInput
 	if !httpx.Decode(w, r, &in) {
 		return
 	}
-	v, err := h.validateUser(r.Context(), &in, 0, access)
+	v, err := h.validateUser(r.Context(), &in, 0, me.ID, access)
 	if err != nil {
 		httpx.InternalError(w, r, err)
 		return
@@ -324,7 +328,7 @@ func (h *Handler) updateUser(w http.ResponseWriter, r *http.Request) {
 	if !httpx.Decode(w, r, &in) {
 		return
 	}
-	v, err := h.validateUser(r.Context(), &in, id, access)
+	v, err := h.validateUser(r.Context(), &in, id, me.ID, access)
 	if err != nil {
 		httpx.InternalError(w, r, err)
 		return

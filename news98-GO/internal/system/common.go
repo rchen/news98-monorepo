@@ -26,6 +26,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"news98-go/internal/httpx"
 )
 
 // Handler 提供系統管理的 API。
@@ -51,6 +53,12 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+p+"roles/{id}/edit", h.editRole)
 	mux.HandleFunc("PUT "+p+"roles/{id}", h.updateRole)
 	mux.HandleFunc("DELETE "+p+"roles/{id}", h.deleteRoles)
+
+	mux.HandleFunc("GET "+p+"permissions", h.listPermissions)
+	mux.HandleFunc("POST "+p+"permissions", h.createPermission)
+	mux.HandleFunc("GET "+p+"permissions/{id}", h.getPermission)
+	mux.HandleFunc("PUT "+p+"permissions/{id}", h.updatePermission)
+	mux.HandleFunc("DELETE "+p+"permissions/{id}", h.deletePermissions)
 }
 
 func now() time.Time { return time.Now().UTC().Truncate(time.Second) }
@@ -242,3 +250,45 @@ func escapeLike(s string) string {
 
 // itoa 用於 LIMIT / OFFSET（值來自 httpx.ParsePage，已是合法整數）。
 func itoa(n int) string { return strconv.Itoa(n) }
+
+// grants 是一個使用者擁有的角色與權限（權限含角色帶來的），用來限制非 administrator 能指派的範圍。
+type grants struct {
+	roles       []int64
+	permissions []int64
+}
+
+func loadGrants(ctx context.Context, q queryer, userID int64) (grants, error) {
+	var g grants
+	var err error
+	if g.roles, err = userRoles.ids(ctx, q, userID); err != nil {
+		return g, err
+	}
+	rows, err := q.QueryContext(ctx, `
+		SELECT permission_id FROM admin_user_permissions WHERE user_id = $1
+		UNION
+		SELECT rp.permission_id FROM admin_role_permissions rp
+		JOIN admin_role_users ru ON ru.role_id = rp.role_id WHERE ru.user_id = $1`, userID)
+	if err != nil {
+		return g, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return g, err
+		}
+		g.permissions = append(g.permissions, id)
+	}
+	return g, rows.Err()
+}
+
+// checkGrant 防止權限提升：非 administrator 新增到 after（before 沒有的）的 id，必須是自己擁有的（allowed）。
+// 移除不受限制。
+func checkGrant(v *httpx.Validator, field string, before, after, allowed []int64, msg string) {
+	for _, id := range after {
+		if !slices.Contains(before, id) && !slices.Contains(allowed, id) {
+			v.Add(field, msg)
+			return
+		}
+	}
+}

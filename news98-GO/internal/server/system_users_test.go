@@ -162,9 +162,15 @@ func TestUsersNonAdministrator(t *testing.T) {
 	if code, _ := e.do(t, editor, "DELETE", fmt.Sprintf("/admin/api/auth/users/%d", adminID), ""); code != 403 {
 		t.Errorf("delete administrator: %d", code)
 	}
+	// 自己沒有的權限（* = id 1）不能指派給自己或別人
+	code, body = e.do(t, editor, "PUT", fmt.Sprintf("/admin/api/auth/users/%d", editorID),
+		`{"username":"editor","name":"editor","roles":[2],"permissions":[1]}`)
+	if code != 422 || body["fields"].(map[string]any)["permissions"] != "只能指派自己擁有的權限" {
+		t.Errorf("grant permission not held: %d %v", code, body)
+	}
 	// 一般角色可以指派
 	code, body = e.do(t, editor, "POST", "/admin/api/auth/users",
-		`{"username":"helper","name":"助理","password":"helper-pass","password_confirmation":"helper-pass","roles":[2]}`)
+		`{"username":"helper","name":"助理","password":"helper-pass","password_confirmation":"helper-pass","roles":[2],"permissions":[4]}`)
 	if code != 201 {
 		t.Errorf("create with editor role: %d %v", code, body)
 	}
