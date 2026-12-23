@@ -1,6 +1,6 @@
 # Roadmap
 
-依序進行，每個階段完成後才進下一個（階段 8 的同步可與階段 2–7 並行開發）。完成一項就打勾。「規格」欄指 [laravel-admin-spec.md](laravel-admin-spec.md) 的章節；決策編號（D1…）與問題編號（Q1…）見 [architecture.md](architecture.md)。
+依序進行，每個階段完成後才進下一個（階段 8 的同步可與階段 2–6 並行開發）。完成一項就打勾。「規格」欄指 [laravel-admin-spec.md](laravel-admin-spec.md) 的章節；決策編號（D1…）與問題編號（Q1…）見 [architecture.md](architecture.md)。
 
 ## 階段 0：專案骨架 ✅
 
@@ -108,19 +108,21 @@ Firebase 與排程：
 
 - [ ] 以真正的 Firebase 專案（測試用）驗證 `program_updated_at` 與 `current_program` 的內容與 Laravel 一致（目前只有假的 Store 測試）
 
-## 階段 7：舊版固定週節目表（依 Q1 決定是否執行）
+## 階段 7：舊版固定週節目表 — 不執行（Q1）
 
-- [ ] 節目時段 `/admin/programlist_weekday/`：列表（星期篩選、每頁 30）、新增（同時建立預設節目）、編輯、軟刪除（規格 §7.5）
-- [ ] 固定週節目 `/admin/programlist/`：週曆、編輯（規格 §7.4）；週曆連結使用 programlist id（修正規格 §13 #10）
-- [ ] Excel 匯入 / 匯出
-- [ ] 更新後寫 `config/programlist_updated_at`
+App 已不使用 `/api/programlist`、`/api/programlist_weekdays` 與 `config/programlist_updated_at`（見 architecture.md Q1），Go 後台不提供以下頁面；資料表保留，只從 MySQL 單向同步（D18）。
+
+- [x] ~~節目時段 `/admin/programlist_weekday/`：列表（星期篩選、每頁 30）、新增（同時建立預設節目）、編輯、軟刪除（規格 §7.5）~~
+- [x] ~~固定週節目 `/admin/programlist/`：週曆、編輯（規格 §7.4）；週曆連結使用 programlist id（修正規格 §13 #10）~~
+- [x] ~~Excel 匯入 / 匯出~~
+- [x] ~~更新後寫 `config/programlist_updated_at`~~
 
 ## 階段 8：MySQL ↔ PostgreSQL 雙向同步（D18）
 
 - [ ] MySQL driver（`github.com/go-sql-driver/mysql`）與 `MYSQL_*` 設定
 - [ ] `news98-admin sync import`：第一次從 MySQL 全量匯入 PostgreSQL（保留 id，匯入後確認 identity 起點仍 ≥ 1,000,000,000）
 - [ ] `go_sync_rows`（每列上次同步的雜湊）與三方比對：新增、修改、刪除、衝突（`updated_at` 較新者為準）
-- [ ] 各表的同步規則：雙向（後台資料）、單向 MySQL → PostgreSQL（App 資料）、無主鍵表以全部欄位為鍵、外鍵順序
+- [ ] 各表的同步規則：雙向（後台資料）、單向 MySQL → PostgreSQL（App 資料、`programlists`、`programlist_weekdays`）、無主鍵表以全部欄位為鍵、外鍵順序
 - [ ] `news98-admin sync run`：定期執行（預設每分鐘）；可用環境變數關閉
 - [ ] 衝突與錯誤記錄（`go_sync_conflicts`），後台可檢視
 - [ ] 同步程式把節目寫進 MySQL 後，要更新 Firebase 的 `config/program_updated_at`（Go 端異動時寫入的值早於資料到達 MySQL，App 可能讀到舊資料）
@@ -135,4 +137,5 @@ Firebase 與排程：
 - [ ] 資料比對：每個模組由 Go 儲存後，比對 `/api/*` 輸出與 Firebase 內容（規格 §14.4）
 - [ ] iOS / Android 實機驗證
 - [ ] 停用 Laravel 的 `schedule:run` 中的 `ProgramFirebase`，改由 Go 排程
+- [ ] 從 `admin_menu` 移除「固定週節目表」「節目時段」的選單項目（Go 後台沒有這兩頁，Q1）
 - [ ] 切換 `/admin` 到 Go 服務；保留 Laravel 後台一段時間以便回退
