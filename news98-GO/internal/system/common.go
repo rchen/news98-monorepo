@@ -66,6 +66,10 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+p+"menu/{id}/edit", h.editMenu)
 	mux.HandleFunc("PUT "+p+"menu/{id}", h.updateMenu)
 	mux.HandleFunc("DELETE "+p+"menu/{id}", h.deleteMenu)
+
+	mux.HandleFunc("GET "+p+"logs", h.listLogs)
+	mux.HandleFunc("GET "+p+"logs/users", h.logFilterOptions)
+	mux.HandleFunc("DELETE "+p+"logs/{id}", h.deleteLogs)
 }
 
 func now() time.Time { return time.Now().UTC().Truncate(time.Second) }
