@@ -320,3 +320,50 @@ func TestRBACMiddleware(t *testing.T) {
 		t.Errorf("user without roles: %d", code)
 	}
 }
+
+func TestAuthSetting(t *testing.T) {
+	e := newTestEnv(t)
+	e.seedRBAC(t)
+	c := e.login(t, "editor")
+	other := e.login(t, "editor") // 另一個裝置
+
+	if code, body := e.do(t, c, "GET", "/admin/api/auth/setting", ""); code != 200 || body["user"].(map[string]any)["username"] != "editor" {
+		t.Errorf("GET setting: %d %v", code, body)
+	}
+
+	// 只改名稱。
+	code, body := e.do(t, c, "PUT", "/admin/api/auth/setting", `{"name":"新名字"}`)
+	if code != 200 || body["user"].(map[string]any)["name"] != "新名字" {
+		t.Fatalf("rename: %d %v", code, body)
+	}
+
+	// 驗證錯誤。
+	code, body = e.do(t, c, "PUT", "/admin/api/auth/setting",
+		`{"name":"","current_password":"wrong","password":"short","password_confirmation":"x"}`)
+	fields, _ := body["fields"].(map[string]any)
+	if code != 422 || fields["name"] != "必填" || fields["current_password"] != "目前的密碼不正確" || fields["password"] == nil || fields["password_confirmation"] == nil {
+		t.Errorf("validation: %d %v", code, body)
+	}
+
+	// 改密碼成功：目前裝置仍登入，其他裝置被登出，新密碼可以登入。
+	code, body = e.do(t, c, "PUT", "/admin/api/auth/setting",
+		`{"name":"新名字","current_password":"admin","password":"new-password","password_confirmation":"new-password"}`)
+	if code != 200 {
+		t.Fatalf("change password: %d %v", code, body)
+	}
+	if code, _ := e.do(t, c, "GET", "/admin/api/auth/me", ""); code != 200 {
+		t.Errorf("current session should stay: %d", code)
+	}
+	if code, _ := e.do(t, other, "GET", "/admin/api/auth/me", ""); code != 401 {
+		t.Errorf("other session should be logged out: %d", code)
+	}
+	if code, _ := e.do(t, e.client(t), "POST", "/admin/api/auth/login", `{"username":"editor","password":"new-password"}`); code != 200 {
+		t.Errorf("login with new password: %d", code)
+	}
+
+	// 沒有 auth.setting 權限的使用者不能改。
+	e.addUser(t, "nobody")
+	if code, _ := e.do(t, e.login(t, "nobody"), "PUT", "/admin/api/auth/setting", `{"name":"x"}`); code != 403 {
+		t.Errorf("without permission: %d", code)
+	}
+}

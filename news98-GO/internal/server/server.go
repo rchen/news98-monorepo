@@ -45,6 +45,8 @@ func New(cfg config.Config, version string, conn *sql.DB) (http.Handler, error) 
 	api := http.NewServeMux()
 	api.HandleFunc("POST /admin/api/auth/logout", authSvc.Logout)
 	api.HandleFunc("GET /admin/api/auth/me", rbac.Me(conn))
+	api.HandleFunc("GET /admin/api/auth/setting", authSvc.GetSetting)
+	api.HandleFunc("PUT /admin/api/auth/setting", authSvc.UpdateSetting)
 	// 未定義的 API 路徑回 JSON 404，不要落到前端頁面。
 	api.HandleFunc("/admin/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "找不到 API")

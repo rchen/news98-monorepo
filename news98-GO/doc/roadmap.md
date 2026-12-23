@@ -36,7 +36,8 @@ API：
 - [x] `POST /admin/api/auth/login`（username、password、remember）→ 設定 session cookie；帳號不分大小寫；失敗次數限制（同 IP + 帳號 15 分鐘 5 次、同 IP 20 次）
 - [x] `POST /admin/api/auth/logout`
 - [x] `GET /admin/api/auth/me`：目前使用者、角色、可見選單
-- [ ] `PUT /admin/api/auth/setting`：改名稱、頭像、密碼（需確認密碼）
+- [x] `GET`/`PUT /admin/api/auth/setting`：改名稱、密碼（需輸入目前密碼與確認密碼；改密碼後其他裝置登出）
+- [ ] 個人設定的頭像上傳（等階段 4 的上傳模組）
 - [x] bcrypt 驗證現有 `$2y$` 密碼；session 存 token 的 SHA-256，閒置 2 小時失效（記住我：30 天），滑動延長
 - [x] RBAC middleware（API 路徑 = laravel-admin 路徑加 `/api`，既有權限直接沿用）：`administrator` 角色全通過；`http_method` + `http_path` 萬用字元比對（規格 §14.3）；不符回 403
 - [x] 選單：讀 `admin_menu` 樹狀結構，依 `admin_role_menu` 過濾
