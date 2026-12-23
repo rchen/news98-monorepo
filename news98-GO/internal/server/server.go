@@ -10,12 +10,12 @@ package server
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"log/slog"
 	"net/http"
 	"time"
 
 	"news98-go/internal/config"
+	"news98-go/internal/httpx"
 	"news98-go/internal/webui"
 )
 
@@ -28,14 +28,14 @@ func New(cfg config.Config, version string, conn *sql.DB) (http.Handler, error) 
 		defer cancel()
 		if err := conn.PingContext(ctx); err != nil {
 			slog.Error("healthz: database ping", "err", err)
-			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "資料庫無法連線", "version": version})
+			httpx.JSON(w, http.StatusServiceUnavailable, map[string]string{"error": "資料庫無法連線", "version": version})
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": version, "database": "ok"})
+		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "version": version, "database": "ok"})
 	})
 	// 未定義的 API 路徑回 JSON 404，不要落到前端頁面。
 	mux.HandleFunc("/admin/api/", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		httpx.Error(w, http.StatusNotFound, "找不到 API")
 	})
 
 	ui, err := webui.Handler(cfg.WebDevURL)
@@ -49,13 +49,6 @@ func New(cfg config.Config, version string, conn *sql.DB) (http.Handler, error) 
 	return logRequests(mux), nil
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(v); err != nil {
-		slog.Error("write json", "err", err)
-	}
-}
 
 type statusRecorder struct {
 	http.ResponseWriter

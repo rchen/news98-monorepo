@@ -22,7 +22,7 @@
 - [ ] PostgreSQL 版的 baseline schema（依 Q8 從 Laravel 的 MySQL schema 轉換）與資料搬移腳本
 - [x] 時區 helper：UTC ↔ `Asia/Taipei`、「台灣時間週日 00:00 起算的週」計算（規格 §9）
 - [x] Migration 機制：`internal/migrate`（embed SQL、advisory lock、`news98-admin migrate`、`DB_AUTO_MIGRATE`）與 `go_admin_sessions`（D6、D16）
-- [ ] `internal/httpx`：JSON 回應、錯誤格式（D9）、分頁 / 排序參數（D10）、表單驗證錯誤
+- [x] `internal/httpx`：JSON 回應、錯誤格式（D9）、分頁 / 排序參數（D10）、表單驗證錯誤
 - [ ] Middleware：panic recover、request id、CSRF header 檢查（D7）
 - [ ] 本機 DB 匯入 baseline schema 與測試資料
 - [x] 測試用 DB：`internal/dbtest` 每次建立全新的資料庫並套用 migration
