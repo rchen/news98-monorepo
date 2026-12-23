@@ -367,3 +367,17 @@ func TestAuthSetting(t *testing.T) {
 		t.Errorf("without permission: %d", code)
 	}
 }
+
+func TestHome(t *testing.T) {
+	e := newTestEnv(t)
+	e.seedRBAC(t)
+	// editor 有 dashboard（GET /）權限
+	code, body := e.do(t, e.login(t, "editor"), "GET", "/admin/api/", "")
+	if code != 200 || !strings.Contains(body["markdown"].(string), "網站連結") {
+		t.Errorf("home: %d %v", code, body)
+	}
+	e.addUser(t, "nobody")
+	if code, _ := e.do(t, e.login(t, "nobody"), "GET", "/admin/api/", ""); code != 403 {
+		t.Errorf("home without dashboard permission: %d", code)
+	}
+}

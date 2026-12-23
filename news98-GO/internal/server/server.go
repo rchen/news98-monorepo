@@ -16,6 +16,7 @@ import (
 
 	"news98-go/internal/auth"
 	"news98-go/internal/config"
+	"news98-go/internal/home"
 	"news98-go/internal/httpx"
 	"news98-go/internal/middleware"
 	"news98-go/internal/oplog"
@@ -45,6 +46,7 @@ func New(cfg config.Config, version string, conn *sql.DB) (http.Handler, error) 
 	// 既有的 admin_permissions 設定可以直接沿用。
 	api := http.NewServeMux()
 	api.HandleFunc("POST /admin/api/auth/logout", authSvc.Logout)
+	api.HandleFunc("GET /admin/api/{$}", home.Handler)
 	api.HandleFunc("GET /admin/api/auth/me", rbac.Me(conn))
 	api.HandleFunc("GET /admin/api/auth/setting", authSvc.GetSetting)
 	api.HandleFunc("PUT /admin/api/auth/setting", authSvc.UpdateSetting)

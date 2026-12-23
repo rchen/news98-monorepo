@@ -1,12 +1,28 @@
-import { HealthStatus } from "@/components/health-status";
-import { PageHeader } from "@/components/page-header";
+"use client";
 
-// 暫時的首頁。階段 4 改為顯示 News98.md（規格 §7.1）。
+import { Markdown } from "@/components/markdown";
+import { PageHeader } from "@/components/page-header";
+import { ErrorState, LoadingState } from "@/components/states";
+import { Card, CardContent } from "@/components/ui/card";
+import { useApi } from "@/hooks/use-api";
+
+// 首頁（規格 §7.1）：顯示 News98.md（Go 端 internal/home/News98.md）。
 export default function Home() {
+  const { data, error, errorStatus, reload } = useApi<{ title: string; markdown: string }>("/");
   return (
     <>
-      <PageHeader title="首頁" description="Go 後台開發中，功能依 doc/roadmap.md 逐步完成。" />
-      <HealthStatus />
+      <PageHeader title="首頁" />
+      {error ? (
+        <ErrorState message={error} status={errorStatus} onRetry={reload} />
+      ) : !data ? (
+        <LoadingState />
+      ) : (
+        <Card className="max-w-3xl">
+          <CardContent>
+            <Markdown source={data.markdown} />
+          </CardContent>
+        </Card>
+      )}
     </>
   );
 }

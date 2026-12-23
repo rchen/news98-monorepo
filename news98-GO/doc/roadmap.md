@@ -62,7 +62,7 @@ API：
 
 ## 階段 4：首頁、設定、連結
 
-- [ ] 首頁 `/admin/`：顯示 `News98.md`（規格 §7.1；決定檔案來源：embed 或 DB）
+- [x] 首頁 `/admin/`：顯示 `News98.md`（規格 §7.1）：檔案放在 `internal/home/` 以 `go:embed` 打包，`GET /admin/api/` 回傳 Markdown，前端以精簡的 Markdown 元件顯示
 - [ ] 設定 `/admin/setting/`：`source_url`、`ios_version`、`android_version`，必填、最長 255，upsert（規格 §7.7）
 - [ ] 設定儲存後處理 Laravel 的 `settings.all` 快取（規格 §12；依 Q2 決定作法）
 - [ ] 上傳模組：存到 `UPLOAD_ROOT/<目錄>/`、`md5` 唯一檔名、限制圖片類型與大小、產生 `{APP_URL}/storage/images/{path}` 網址（規格 §10）

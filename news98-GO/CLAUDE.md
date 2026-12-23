@@ -22,6 +22,7 @@ News98（九八新聞台）的新後台，用來取代 `news98-laravel` 的 lara
 | `internal/middleware/` | request id、請求日誌、panic recover、CSRF（非 GET 的 API 必須帶 `X-Requested-With`） |
 | `internal/timex/` | 台灣時間 ↔ UTC、台灣時間週日起算的週 |
 | `internal/server/` | 路由、middleware、API handler |
+| `internal/home/` | 首頁：`News98.md`（改內容就改這個檔案） |
 | `internal/system/` | 系統管理 API：管理員、角色、權限、選單、操作紀錄（`admin_*` 資料表） |
 | `internal/webui/` | 服務前端：正式環境用 `go:embed` 的 `dist/`，開發時反向代理到 `pnpm dev` |
 | `web/` | Next.js 前端（App Router、TypeScript、Tailwind CSS 4、shadcn/ui） |
