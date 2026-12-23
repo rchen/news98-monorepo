@@ -1,0 +1,12 @@
+[submodule "news98-iOS"]
+	path = news98-iOS
+	url = git@github.com:rchen/BCC-iOS.git
+	branch = news98-claude
+[submodule "news98-Android"]
+	path = news98-Android
+	url = git@github.com:rchen/BCC-Android.git
+	branch = news98-claude
+[submodule "news98-laravel"]
+	path = news98-laravel
+	url = git@github.com:rchen/taalsoft-laravel.git
+	branch = news98-claude
