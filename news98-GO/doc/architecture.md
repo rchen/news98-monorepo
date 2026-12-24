@@ -4,7 +4,7 @@
 
 - 取代 `news98-laravel` 的 laravel-admin 後台（`/admin`），功能與 [laravel-admin-spec.md](laravel-admin-spec.md) 相同，並修正其中列出的已知問題。
 - 部署只有一個執行檔、一個服務：Go 同時提供 API 和前端頁面，不另外跑 Node.js。
-- 資料庫使用 PostgreSQL（D14），資料表結構沿用現有 MySQL schema；過渡期間與 news98-laravel（MySQL）雙向同步（D17、D18），App 繼續呼叫 Laravel 的 `/api/*`，不受影響。
+- 資料庫使用 PostgreSQL（D14），資料表結構沿用現有 MySQL schema；過渡期間與 news98-laravel（MySQL）雙向同步（D17、D18），App 繼續呼叫 Laravel 的 `/api/*`，不受影響；之後由 Go 接手 `/api/*`（D24、Roadmap 階段 10）。
 
 ## 2. 整體架構
 
@@ -75,6 +75,7 @@ web/  ── pnpm build ──▶  web/out/  ── 複製 ──▶  internal/w
 | D21 | 節目與 Firebase（階段 6）：(1) 節目圖片更換或清除時不刪舊檔（複製上週會讓多筆節目共用同一個檔案）；(2) Firebase 操作抽成 `firebase.Store` 介面，正式環境用 SDK，測試用記憶體實作；(3) 節目異動（含 Laravel 不會同步的「複製上週」與 Excel 匯入）後在背景寫 `config/program_updated_at`，不拖慢後台請求，失敗只記錄；(4) `current_program` 與每分鐘排程由 `FIREBASE_CURRENT_PROGRAM` 控制，預設關閉（D18 (6)：過渡期只由 Laravel 寫）；(5) 排程直接放在 `internal/firebase`（只有這一個工作），不另設 `internal/scheduler` | Laravel 的 retainable 也保留舊檔；App 依 `program_updated_at` 重新讀取，複製或匯入後不通知會讓 App 看不到新節目 |
 | D22 | 同步的實作（階段 8，`internal/dbsync`）：(1) 每輪讀取兩邊每張表的所有列，在 Go 端把值轉成相同的表示後計算雜湊（布林、時間、`TIME` 都正規化），和 `go_sync_rows` 比對；沒有主鍵的表以整列雜湊為鍵、筆數為值（保留重複列）。(2) 寫入時在目標端的交易中先 `SELECT … FOR UPDATE` 確認仍是比對時的內容，變了就略過到下一輪，不會蓋掉比對之後的修改；寫入 PostgreSQL 時 `go_sync_rows` 在同一個交易更新。(3) 新增 / 修改依表順序、刪除反序（外鍵）。(4) 衝突：兩邊都改時 `updated_at` 較新者為準，相同或沒有時以 MySQL 為準；一邊刪除、一邊修改時保留修改；寫入失敗（例如兩邊各自新增同名帳號撞到唯一索引）記為錯誤，每輪重試，相同錯誤只累加次數。(5) `news98-admin sync import` 第一次全量匯入（PostgreSQL 的同步表必須是空的；`-replace` 會清空並登出所有 session）；沒匯入過時 `sync run` 拒絕執行，避免把本機測試資料推到正式的 MySQL。(6) 每輪先確認 MySQL 雙向表的 AUTO_INCREMENT ≥ `SYNC_MYSQL_ID_START`（讀 `information_schema` 前設定 `information_schema_stats_expiry = 0`），不足就 `ALTER TABLE … AUTO_INCREMENT`；MySQL 5.7 重啟後重算編號也能補回。同步用的 MySQL 帳號需要 `ALTER` 權限。(7) 後台服務 `SYNC_ENABLED=true` 時在背景每 `SYNC_INTERVAL`（預設 1 分鐘）執行，也可以用 `news98-admin sync run` 另外跑；PostgreSQL advisory lock 確保同時只有一個在跑。(8) 設定了 MySQL 時，後台的節目異動不直接通知 Firebase，改由同步程式把節目寫進 MySQL 之後寫 `config/program_updated_at`（否則 App 收到通知時從 Laravel API 拿到舊資料，之後值不變不會再通知）；`FIREBASE_CURRENT_PROGRAM=false` 時，只在播出中的節目被 Go 修改時更新 `current_program` 的內容（Laravel 不會知道）。(9) MySQL 連線不設定 `time_zone`，沿用伺服器預設，和 Laravel 一致：`TIMESTAMP` 欄位依連線時區轉換，時區不同會讀到不同的值。(10) 後台「資料同步」頁 `/admin/sync/`（預設只有 administrator）；不放進 `admin_menu`（它會同步到 Laravel，而 Laravel 沒有這一頁），改由側邊選單固定顯示 | 兩邊都能硬刪除，只有三方比對能分辨「新增」與「另一邊刪除」；pivot 表與 `apns_devices` 沒有 `updated_at`，無法用 `updated_at` 做增量同步。以目前的資料量（數萬列）每輪約 0.1 秒。已知限制：Go 端的修改最多晚一個間隔才到 MySQL，若這段期間 App 因其他通知同步，可能以較新的 `updated_at` 為準而漏掉這筆，等下一次節目異動時補上 |
 | D23 | 部署（Q3、Q6 的決定，步驟見 [deploy.md](deploy.md)）：(1) 和 news98-laravel 同一台主機，執行檔（`make build-linux` 交叉編譯）以 systemd 服務 `news98-admin` 執行，使用者 `www-data`（和 PHP-FPM 共用圖片目錄與 Firebase 憑證檔），只聽 `127.0.0.1:8080`；設定在 `/etc/news98-admin/env`；日誌進 journald。(2) PostgreSQL 裝在同一台，本機連線、`sslmode=disable`。(3) 沿用既有 nginx 與 `appmg.news98.com.tw` 的 Let's Encrypt 憑證：試營運在 `:8443`，切換時在 443 的 server 區塊把 `/admin` 交給 Go；nginx 以 `$remote_addr` 覆寫 `X-Forwarded-For`（Go 取最左邊的位址）。(4) `deploy/deploy.sh`：版本放 `/opt/news98-admin/releases/<git describe>`、`current` symlink 切換、啟動時套用 migration、健康檢查失敗自動退回上一版。(5) Laravel 的 `ProgramFirebase` 排程以 `FIREBASE_CURRENT_PROGRAM_SCHEDULE` 開關（news98-laravel `config/services.php`），切換時改成 `false`，Go 的 `FIREBASE_CURRENT_PROGRAM` 改成 `true` | 單一執行檔不需要 Docker；同一台主機才能直接共用圖片目錄。不同 port 不必改前端的 `basePath`，也不需要新增 DNS。正式站早已是 HTTPS，`Secure` cookie 可直接使用 |
+| D24 | App API（Q2 的決定，Roadmap 階段 10）：(1) Go 在 `/api/...` 提供 App 呼叫的端點（`internal/appapi`），回應與 Laravel 相容（Eloquent 的序列化：`0`/`1`、`YYYY-MM-DD HH:MM:SS`、完整圖片網址、`$hidden` 與 `$appends`），App 不需改版；不需登入，不經過 session、RBAC、CSRF、操作紀錄；(2) 只實作 App 目前呼叫的端點，v1 端點依 access log 決定；不需登入的寫入端點 `programs/create` 不照搬；Laravel 已停用的 `online_user`、`ad_program_logs`、`sync_favorites` 照原本的固定回應；(3) 不做每 IP 限流（電信 NAT），需要時在 nginx 處理；(4) App 產生的資料表改為雙向同步，回退到 Laravel 時不遺失；(5) `APP_API_SOURCE` 決定 `config/program_updated_at` 在哪一邊的資料寫入後通知；(6) nginx 可逐一切換端點，以 `news98-admin apicompare` 比對兩邊的回應後才切換 | App 的 `basePath` 寫死，只能在伺服器端切換；相容的回應讓切換與回退都只是 nginx 的設定。直接讀 PostgreSQL 也解決 Q9 的快取與 D22 通知延遲的問題 |
 
 新增的資料表（只能新增，不能改既有表）：
 
@@ -109,7 +110,7 @@ web/src/lib/api.ts         API 呼叫
 | # | 問題 | 影響 |
 | --- | --- | --- |
 | Q1 | ~~舊版「固定週節目表」與「節目時段」是否還要搬？~~ **已確認：不搬**（2026-12-24）：iOS 與 Android 目前都只呼叫 `/api/v2/programs*`，不再呼叫 `/api/programlist`、`/api/programlist_weekdays`，也不讀 Firebase 的 `config/programlist_updated_at`；iOS 的 Realm migration 已刪除 `ProgramList`、`ProgramListWeekday`。Go 後台不提供這兩個頁面，資料表保留，只從 MySQL 單向同步（D18） | — |
-| Q2 | Go 後台和 Laravel 後台要並行多久？Go 是否之後也要接手 App 用的 `/api/*`？ | 過渡期的快取與排程分工 |
+| Q2 | ~~Go 後台和 Laravel 後台要並行多久？Go 是否之後也要接手 App 用的 `/api/*`？~~ **已決定**（2026-12-24）：要，階段 9 切換 `/admin` 後由階段 10 接手 `/api/*`（D24）；Laravel 與雙向同步保留到 `/api` 切換穩定，之後另列階段退役 | — |
 | Q3 | ~~部署位置：同一台 GCE 主機、同一個網域的 `/admin`？~~ **已決定**（2026-12-24）：和 Laravel 同一台主機，systemd 執行；試營運在 `https://appmg.news98.com.tw:8443/admin/`，之後切換 `/admin`（D23） | — |
 | Q4 | 正式站的 `admin_menu`、角色與權限資料 | 選單與權限是否要沿用 DB 設定，或改成寫死在前端 |
 | Q5 | ~~App 如何解讀廣告的 `start_datetime` / `end_datetime`（無時區）~~ **已確認**（2026-12-24）：iOS（`Ad.swift` 的 `DateFormatter`）與 Android（`SyncDataHelper` 的 `SimpleDateFormat`）都沒有設定時區，以裝置本地時區解析，實務上就是台灣時間。Go 版沿用：後台輸入與顯示台灣時間，DB 原樣儲存、不轉 UTC（`internal/ad`） | — |

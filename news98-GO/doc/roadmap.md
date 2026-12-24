@@ -2,7 +2,7 @@
 
 依序進行，每個階段完成後才進下一個（階段 8 的同步可與階段 2–6 並行開發）。完成一項就打勾。「規格」欄指 [laravel-admin-spec.md](laravel-admin-spec.md) 的章節；決策編號（D1…）與問題編號（Q1…）見 [architecture.md](architecture.md)。
 
-目前狀態（2026-12-24）：程式部分已全部完成。剩下的項目都需要正式環境或真實的服務才能進行：階段 6 需要測試用的 Firebase 專案，階段 8 需要正式站 MySQL 的備份，階段 9 需要正式主機（步驟見 [deploy.md](deploy.md)）。
+目前狀態（2026-12-24）：階段 0–9 的程式部分已全部完成，階段 10（Go 接手 App 的 `/api`）已規劃、尚未開始。剩下的項目都需要正式環境或真實的服務才能進行：階段 6 需要測試用的 Firebase 專案，階段 8 需要正式站 MySQL 的備份，階段 9 需要正式主機（步驟見 [deploy.md](deploy.md)）。
 
 ## 階段 0：專案骨架 ✅
 
@@ -148,3 +148,49 @@ App 已不使用 `/api/programlist`、`/api/programlist_weekdays` 與 `config/pr
 - [ ] 停用 Laravel 的 `ProgramFirebase` 排程（`FIREBASE_CURRENT_PROGRAM_SCHEDULE=false`），改由 Go 排程（`FIREBASE_CURRENT_PROGRAM=true`）
 - [ ] 從 `admin_menu` 移除「固定週節目表」「節目時段」的選單項目（Go 後台沒有這兩頁，Q1）
 - [ ] 切換 `/admin` 到 Go 服務（`deploy/nginx/news98-admin-cutover.conf`）；保留 Laravel 後台一段時間以便回退
+
+## 階段 10：Go 接手 App 的 `/api`（Q2、D24）
+
+前提：階段 9 完成（`/admin` 已切到 Go，`sync import` 後同步穩定運作）。目標是讓 App 讀寫 PostgreSQL，Laravel 只剩回退用途；App 不需要改版，回應必須和 Laravel 相容（以 `news98-laravel/routes/api.php` 與對應程式為準，不以 swagger 為準）。
+
+### 10.1 盤點與決策
+
+- [ ] 從正式站 nginx access log 統計 30 天內各 `/api/*` 路徑與 User-Agent 的呼叫次數，確認舊版 App 是否還在呼叫 v1 端點（`/api/ads`、`/api/programs`、`/api/programlist*`、`/api/programs/create`、`/api/test`）
+- [ ] 依統計決定 v1 端點：仍有呼叫的照搬（唯讀）；沒有呼叫的不實作（回 JSON 404）。`POST /api/programs/create` 是不需登入就能複製上週的寫入端點（規格 §13 #2），不論如何都不照搬：有呼叫就回 `""`、不做事
+- [ ] 確認正式站 MySQL 伺服器時區，以及 Laravel 輸出的 `start_dt`、`end_dt`、`created_at`、`updated_at` 與 PostgreSQL 的 UTC 值一致（和階段 8 最後一項一起做）
+
+### 10.2 API（`internal/appapi`）
+
+共通：不需登入，不經過 session、RBAC、CSRF、操作紀錄；回應是 Eloquent 序列化的格式（`is_delete`、`active` 輸出 `0`/`1` 而不是布林、時間 `YYYY-MM-DD HH:MM:SS`、圖片欄位輸出完整網址 `{APP_URL}/storage/images/{path}`）；`updated_at` 參數無法解析時回 400（Laravel 會 500）。
+
+App 目前呼叫的端點（iOS `BCCSyncDataHelper`、`ProgramsAPI`、`UserProgramsManager`；Android `NewsApi`）：
+
+- [ ] `GET /api/setting`：`settings` 的 `{key: value}`；直接讀 PostgreSQL，不快取（Q9 不再需要）
+- [ ] `GET /api/links`：所有連結（`Link::all()`，不含 `created_at`、`updated_at`，依 id）
+- [ ] `GET /api/v2/ads?updated_at=`：`type != 2`；沒帶 `updated_at` 時只回未刪除的，有帶時回 `updated_at >` 該值的（**含已刪除**，App 靠這個得知刪除）
+- [ ] `GET /api/v2/programs?updated_at=`：不分是否刪除；沒帶 `updated_at` 時回台灣時間「上週日 00:00」之後的所有節目，有帶時限定上週日起 21 天內且 `updated_at >` 該值；依 `start_dt` 排序；不含 `himalaya_link`、`soundcloud_link`，另加 `date`（= `start_dt`）；`image` 是 http 開頭時原樣輸出。`?date=` 參數（Laravel 以 UTC 的 00:00 計算週）依 10.1 的統計決定是否照搬
+- [ ] `GET /api/v2/programs_by_date?date=YYYY-MM-DD HH:MM:SS&device_id=`：`date` 是台灣時間，回傳之後 24 小時內未刪除的節目，含 `ad`（完整的廣告物件或 `null`）；`device_id` 有對應的 `apns_devices` 時每筆另加 `subscribe`（`programables`，`programable_type = 'App\Models\ApnsDevice'`），沒有時不輸出這個欄位
+- [ ] `POST /api/v2/apns_device_token`（JSON `device_id`、`registration_id`）：依 `device_id` 更新（`active = 1`）或新增 `apns_devices`；回 `{"status":"success","data":{"token":"TOKEN"}}`。`registration_id` 撞到唯一索引時 Laravel 會 500，Go 改為把舊列的 `registration_id` 清空後再寫入（App 只看 `status`）
+- [ ] `POST /api/v2/programs/sync_favorites`：Laravel 的註解錯位，實際執行的是 `subscribe`（依 `program_id` 切換訂閱）；iOS 送的是 `device_id`、`program_ids`，所以一律回 `{"status":"failure","msg":"取節目或device失敗"}`。Go 照這個結果回應、不寫資料（`subscribe` 的切換邏輯只有在帶 `program_id` 時才照搬）
+- [ ] `POST /api/v2/ad/ad_program_logs`：回 `{"data":"success"}`，不存資料（同 Laravel）
+- [ ] `POST /api/online_user`：回 `{"success":false}`，不存資料（Laravel 已停用）
+- [ ] 未定義的 `/api/*` 回 JSON 404；`/storage/images/` 已由 Go 提供
+- [ ] 不做 Laravel 的 `throttle:api`（每 IP 每分鐘 60 次）：電信 NAT 後面大量使用者共用 IP，容易誤擋；需要限流時在 nginx 以 `limit_req` 處理（D24）
+- [ ] 測試：每個端點用 `dbtest` 準備資料，比對完整的 JSON（含欄位有無、`0`/`1`、時間格式、圖片網址、`subscribe`、`ad`）；週的邊界（台灣時間週日 00:00、跨午夜節目）
+
+### 10.3 同步與 Firebase 的調整
+
+- [ ] `apns_devices`（以及 `programables`、`online_users`）由「只從 MySQL」改為雙向（`internal/dbsync/table.go`）：切換後 App 寫入的是 PostgreSQL，回退到 Laravel 時資料不能遺失。`apns_devices` 沒有 `updated_at`，衝突以 MySQL 為準（D22 (4)）；兩邊各自新增同一個 `registration_id` 會記為寫入錯誤
+- [ ] 新設定 `APP_API_SOURCE=laravel|go`（預設 `laravel`）決定 `config/program_updated_at` 的時機：`laravel` 維持 D22 (8)（同步寫進 MySQL 後通知）；`go` 時後台的節目異動在 PostgreSQL commit 後直接通知，Laravel 後台的異動則在同步寫進 PostgreSQL 後通知
+- [ ] 切到 `go` 之後 D22 的已知限制（Go 的修改晚一個同步間隔才到 App）消失；改為 Laravel 後台的修改晚一個間隔，在 `/admin` 已切換後影響很小
+
+### 10.4 驗證與切換
+
+- [ ] 比對工具 `news98-admin apicompare -laravel https://appmg.news98.com.tw -go https://appmg.news98.com.tw:8443`：對兩邊送相同的請求（各端點、多組 `updated_at` / `date` / `device_id`），以 JSON 語意比對（忽略欄位順序與 `\/`、`\uXXXX` 等跳脫差異），列出差異；同步剛跑完、沒有進行中的修改時執行
+- [ ] 試營運的 8443（`news98-admin-trial.conf` 的 `location /`）已會把 `/api/*` 交給 Go，用 `apicompare` 比對到沒有差異為止
+- [ ] nginx 設定 `deploy/nginx/news98-api-cutover.conf`：可以逐一把端點交給 Go（先唯讀的 `setting`、`links`、`v2/ads`，再 `v2/programs`、`v2/programs_by_date`，最後 POST），每一步觀察 App 與錯誤日誌；回退時註解掉 include
+- [ ] 切換順序：`APP_API_SOURCE=go` 與 nginx 的 `/api` 切換在同一次維護中完成（先改 nginx、再改設定重啟，間隔內 App 可能少收一次通知，下一次異動會補上）
+- [ ] iOS / Android 實機驗證（同 deploy.md §4.2，另加：冷啟動全量同步、增量同步看得到刪除、訂閱的節目通知、`apns_device_token` 寫入 PostgreSQL）
+- [ ] 更新 `deploy.md`（第 6 節：切換 `/api` 與回退）、`architecture.md` 的整體架構圖與路徑表（`/api/...` 由 Go 處理）
+
+驗收：所有 App 呼叫的端點由 Go 回應，`apicompare` 沒有差異；Laravel 只作為回退，資料仍雙向同步。之後停用 Laravel 與同步、退役 MySQL 另列一個階段。
