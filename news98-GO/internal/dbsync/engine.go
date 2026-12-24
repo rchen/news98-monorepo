@@ -23,7 +23,7 @@ var (
 	errStale = errors.New("stale")
 )
 
-// Notifier 在同步把節目寫進 MySQL 之後通知 Firebase（firebase.Sync 實作）。
+// Notifier 在同步把節目寫進 App 讀取的那一邊之後通知 Firebase（firebase.Sync 實作）。
 type Notifier interface {
 	ProgramsSynced(ctx context.Context, ids []int64) error
 }
@@ -36,6 +36,9 @@ type Engine struct {
 	Tables []Table
 	// Notifier 為 nil 時不通知 Firebase。
 	Notifier Notifier
+	// NotifyOnPostgres 為 true（App 的 /api 由 Go 提供，config.NotifyOnPostgres）時，在節目寫進 PostgreSQL 之後通知
+	// （Laravel 後台的修改）；false 時在寫進 MySQL 之後通知（Go 後台的修改，D22 (8)）。
+	NotifyOnPostgres bool
 	// MySQLIDStart 是 MySQL 自動編號的下限（config.Sync.MySQLIDStart），0 表示不調整。
 	MySQLIDStart int64
 }
@@ -188,13 +191,13 @@ func (e *Engine) run(ctx context.Context) (Result, error) {
 		}
 		if a.toMySQL {
 			tr.ToMySQL++
-			if a.t.Name == "programs" {
-				if id, err := strconv.ParseInt(a.key, 10, 64); err == nil {
-					programIDs = append(programIDs, id)
-				}
-			}
 		} else {
 			tr.ToPostgres++
+		}
+		if a.t.Name == "programs" && a.toMySQL != e.NotifyOnPostgres {
+			if id, err := strconv.ParseInt(a.key, 10, 64); err == nil {
+				programIDs = append(programIDs, id)
+			}
 		}
 		if a.conflict != nil {
 			tr.Conflicts++

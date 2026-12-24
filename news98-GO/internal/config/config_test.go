@@ -131,3 +131,36 @@ func TestLoadAutoMigrate(t *testing.T) {
 		t.Fatal("expected error for invalid DB_AUTO_MIGRATE")
 	}
 }
+
+func TestLoadAppAPISource(t *testing.T) {
+	t.Setenv("DB_DATABASE", "news98")
+	t.Setenv("DB_USERNAME", "news98")
+	t.Setenv("MYSQL_DATABASE", "laravel")
+	t.Setenv("MYSQL_USERNAME", "sync")
+
+	t.Setenv("APP_API_SOURCE", "")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.AppAPISource != APISourceLaravel || cfg.NotifyOnPostgres() {
+		t.Errorf("default = %q notifyOnPostgres=%v", cfg.AppAPISource, cfg.NotifyOnPostgres())
+	}
+
+	t.Setenv("APP_API_SOURCE", "go")
+	if cfg, err = Load(); err != nil || !cfg.NotifyOnPostgres() {
+		t.Errorf("go: %v notifyOnPostgres=%v", err, cfg.NotifyOnPostgres())
+	}
+
+	// 沒有 MySQL（不同步）時一律在 PostgreSQL 寫入後通知。
+	t.Setenv("APP_API_SOURCE", "laravel")
+	t.Setenv("MYSQL_DATABASE", "")
+	if cfg, err = Load(); err != nil || !cfg.NotifyOnPostgres() {
+		t.Errorf("no mysql: %v notifyOnPostgres=%v", err, cfg.NotifyOnPostgres())
+	}
+
+	t.Setenv("APP_API_SOURCE", "php")
+	if _, err := Load(); err == nil {
+		t.Error("expected error for invalid APP_API_SOURCE")
+	}
+}

@@ -330,29 +330,47 @@ func TestOneWayTablesFollowMySQL(t *testing.T) {
 	e.seedMySQL()
 	e.importAll()
 
-	e.exec(e.pg, `UPDATE online_users SET is_online = false`)
 	e.exec(e.pg, `DELETE FROM programlists`)
-	e.exec(e.pg, `INSERT INTO apns_devices (registration_id) VALUES ('pg-only')`)
 	e.exec(e.my, `UPDATE programlist_weekdays SET end_time = '10:00:00', updated_at = '2026-12-24 00:00:00'`)
 
 	r := e.run()
 	if r.ToMySQL != 0 || r.Errors != 0 {
 		t.Fatalf("result = %+v", r.TableResult)
 	}
-	if got := e.str(e.pg, `SELECT is_online::text FROM online_users`); got != "true" {
-		t.Errorf("online_users = %s", got)
-	}
 	if n := e.count(e.pg, `SELECT count(*) FROM programlists`); n != 1 {
 		t.Errorf("programlists = %d", n)
 	}
-	if n := e.count(e.pg, `SELECT count(*) FROM apns_devices`); n != 1 {
-		t.Errorf("apns_devices = %d", n)
-	}
-	if n := e.count(e.my, `SELECT count(*) FROM apns_devices`); n != 1 {
-		t.Errorf("mysql apns_devices = %d", n)
-	}
 	if got := e.str(e.pg, `SELECT end_time::text FROM programlist_weekdays`); got != "10:00:00" {
 		t.Errorf("end_time = %s", got)
+	}
+}
+
+// App 產生的資料在 Go 接手 /api 後寫進 PostgreSQL，要同步回 MySQL（D24），回退到 Laravel 時才不會遺失。
+func TestAppTablesSyncToMySQL(t *testing.T) {
+	e := newEnv(t)
+	e.seedMySQL()
+	e.importAll()
+
+	e.exec(e.pg, `UPDATE online_users SET is_online = false`)
+	e.exec(e.pg, `INSERT INTO apns_devices (device_id, registration_id) VALUES ('B', 'pg-token')`)
+	e.exec(e.pg, `UPDATE apns_devices SET active = false WHERE id = 1`)
+	e.exec(e.pg, `INSERT INTO programables (program_id, programable_id, programable_type) VALUES (10, 2, 'App\Models\ApnsDevice')`) // PostgreSQL 的字串不處理反斜線
+
+	r := e.run()
+	if r.Errors != 0 || r.ToPostgres != 0 {
+		t.Fatalf("result = %+v", r.TableResult)
+	}
+	if got := e.str(e.my, `SELECT is_online FROM online_users`); got != "0" {
+		t.Errorf("mysql online_users.is_online = %s", got)
+	}
+	if got := e.str(e.my, `SELECT GROUP_CONCAT(CONCAT(id >= 1000000000, ':', active, ':', registration_id) ORDER BY id) FROM apns_devices`); got != "0:0:token-1,1:1:pg-token" {
+		t.Errorf("mysql apns_devices = %s", got)
+	}
+	if n := e.count(e.my, `SELECT count(*) FROM programables WHERE programable_type = 'App\\Models\\ApnsDevice'`); n != 1 {
+		t.Errorf("mysql programables = %d", n)
+	}
+	if r := e.run(); r.Changed() {
+		t.Errorf("second run changed: %+v", r.TableResult)
 	}
 }
 
@@ -445,5 +463,26 @@ func TestTablesMatchSchemas(t *testing.T) {
 		if !slices.Equal(my, want) {
 			t.Errorf("%s: mysql columns %v, Tables %v", tb.Name, my, want)
 		}
+	}
+}
+
+// APP_API_SOURCE=go：App 讀 PostgreSQL，Firebase 在節目寫進 PostgreSQL 之後通知（Laravel 後台的修改），
+// Go 後台的修改寫進 MySQL 時不通知（後台已直接通知）。
+func TestNotifyOnPostgres(t *testing.T) {
+	e := newEnv(t)
+	e.eng.NotifyOnPostgres = true
+	e.seedMySQL()
+	e.importAll()
+
+	e.exec(e.pg, `INSERT INTO programs (pwdt_id, start_dt, end_dt, during, title, emcee, image, updated_at)
+		VALUES ('0_01:00-02:00', '2026-12-20 17:00:00', '2026-12-20 18:00:00', 60, 'Go', 'g', 'x.png', '2026-12-24 00:00:00')`)
+	e.exec(e.my, `UPDATE programs SET title = 'Laravel', updated_at = '2026-12-24 00:00:00' WHERE id = 10`)
+
+	r := e.run()
+	if r.ToMySQL != 1 || r.ToPostgres != 1 || r.Errors != 0 {
+		t.Fatalf("result = %+v", r.TableResult)
+	}
+	if !slices.Equal(slices.Concat(e.notified.ids...), []int64{10}) {
+		t.Errorf("firebase notified = %v, want [10]", e.notified.ids)
 	}
 }

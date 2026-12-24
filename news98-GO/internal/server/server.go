@@ -4,6 +4,7 @@
 //
 //	/                 → 302 導向 /admin/
 //	/admin/api/...    → 後台 JSON API
+//	/api/...          → App 的 API（appapi，不需登入）
 //	/admin/...        → Next.js 前端（靜態匯出，或開發時代理到 pnpm dev）
 package server
 
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"news98-go/internal/ad"
+	"news98-go/internal/appapi"
 	"news98-go/internal/auth"
 	"news98-go/internal/config"
 	"news98-go/internal/dbsync"
@@ -83,6 +85,10 @@ func New(cfg config.Config, version string, conn *sql.DB, notifier program.Notif
 	mux.Handle("/admin/", ui)
 	mux.Handle("GET /admin", http.RedirectHandler("/admin/", http.StatusMovedPermanently))
 	mux.Handle("GET /{$}", http.RedirectHandler("/admin/", http.StatusFound))
+	// App 的 API（Roadmap 階段 10、D24）：不需登入，回應與 Laravel 的 /api/* 相容。
+	appAPI := http.NewServeMux()
+	(&appapi.Handler{DB: conn, ImageBaseURL: uploads.BaseURL}).Register(appAPI)
+	mux.Handle("/api/", appAPI)
 	// 上傳的圖片（同 Laravel 的 {APP_URL}/storage/images/...，公開、不需登入）。
 	mux.Handle("GET /storage/images/", uploads.Handler())
 

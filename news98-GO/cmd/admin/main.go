@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"news98-go/internal/apicompare"
 	"news98-go/internal/config"
 	"news98-go/internal/db"
 	"news98-go/internal/dbsync"
@@ -59,6 +60,19 @@ func main() {
 		return
 	}
 
+	// `news98-admin apicompare`：比對 Laravel 與 Go 的 App API（Roadmap 10.4）。不需要 DB 設定。
+	if len(os.Args) > 1 && os.Args[1] == "apicompare" {
+		ok, err := runAPICompare(os.Args[2:])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		if !ok {
+			os.Exit(1)
+		}
+		return
+	}
+
 	if err := run(); err != nil {
 		slog.Error("server stopped", "err", err)
 		os.Exit(1)
@@ -93,9 +107,9 @@ func run() error {
 	}
 	var notifier program.Notifier
 	if fbSync != nil {
-		// 設定了 MySQL（過渡期同步）時，後台的節目異動不直接通知 Firebase，
+		// App 讀的是 Laravel（設定了 MySQL、APP_API_SOURCE=laravel）時，後台的節目異動不直接通知 Firebase，
 		// 等同步把資料寫進 MySQL 之後由 dbsync 通知（見 firebase.Sync.ProgramsSynced）。
-		if !cfg.MySQL.Enabled() {
+		if cfg.NotifyOnPostgres() {
 			notifier = fbSync
 		}
 		if fbSync.CurrentProgram {
@@ -153,7 +167,7 @@ func newFirebase(ctx context.Context, cfg config.Config, conn *sql.DB) (*firebas
 	if err != nil {
 		return nil, err
 	}
-	slog.Info("firebase enabled", "current_program", cfg.Firebase.CurrentProgram)
+	slog.Info("firebase enabled", "current_program", cfg.Firebase.CurrentProgram, "app_api_source", cfg.AppAPISource)
 	return &firebase.Sync{
 		DB:             conn,
 		Store:          store,
@@ -180,7 +194,7 @@ func openMySQL(ctx context.Context, cfg config.MySQL) (*sql.DB, error) {
 }
 
 func newEngine(cfg config.Config, pg, my *sql.DB, fb *firebase.Sync) *dbsync.Engine {
-	e := &dbsync.Engine{PG: pg, MySQL: my, MySQLIDStart: cfg.Sync.MySQLIDStart}
+	e := &dbsync.Engine{PG: pg, MySQL: my, MySQLIDStart: cfg.Sync.MySQLIDStart, NotifyOnPostgres: cfg.NotifyOnPostgres()}
 	if fb != nil {
 		e.Notifier = fb
 	}
@@ -292,4 +306,52 @@ func healthcheck() error {
 		return fmt.Errorf("healthz: %s", resp.Status)
 	}
 	return nil
+}
+
+// runAPICompare 執行 `news98-admin apicompare -laravel URL -go URL [-device-id ID] [-v]`；
+// 全部一致時回傳 true（結束碼 0），有差異時 false（結束碼 1）。
+func runAPICompare(args []string) (bool, error) {
+	fs := flag.NewFlagSet("apicompare", flag.ContinueOnError)
+	laravelURL := fs.String("laravel", "https://appmg.news98.com.tw", "Laravel 的網址")
+	goURL := fs.String("go", "https://appmg.news98.com.tw:8443", "Go 的網址")
+	deviceID := fs.String("device-id", "", "另外以這台裝置（apns_devices.device_id）查詢 programs_by_date 的訂閱")
+	maxDiffs := fs.Int("max-diffs", 20, "每個請求最多列出的差異數")
+	verbose := fs.Bool("v", false, "一致的請求也列出")
+	if err := fs.Parse(args); err != nil {
+		return false, err
+	}
+	c := &apicompare.Comparer{LaravelURL: *laravelURL, GoURL: *goURL, MaxDiffs: *maxDiffs}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	reqs := apicompare.Requests(time.Now(), *deviceID)
+	failed := 0
+	for _, req := range reqs {
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		r := c.Compare(ctx, req)
+		items := ""
+		if r.LaravelItems >= 0 {
+			items = fmt.Sprintf("（%d 筆）", r.LaravelItems)
+		}
+		switch {
+		case r.Err != nil:
+			failed++
+			fmt.Printf("ERROR %s: %v\n", req, r.Err)
+		case r.LaravelStatus != r.GoStatus:
+			failed++
+			fmt.Printf("DIFF  %s: 狀態碼 laravel %d、go %d\n", req, r.LaravelStatus, r.GoStatus)
+		case len(r.Diffs) > 0:
+			failed++
+			fmt.Printf("DIFF  %s%s\n", req, items)
+			for _, d := range r.Diffs {
+				fmt.Printf("        %s\n", d)
+			}
+		case *verbose:
+			fmt.Printf("OK    %s%s（狀態碼 %d）\n", req, items, r.LaravelStatus)
+		}
+	}
+	fmt.Printf("%d 個請求，%d 個一致，%d 個不同\n", len(reqs), len(reqs)-failed, failed)
+	return failed == 0, nil
 }

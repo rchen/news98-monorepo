@@ -13,6 +13,12 @@ import (
 	"github.com/go-sql-driver/mysql"
 )
 
+// App 的 /api/* 由哪一邊提供（APP_API_SOURCE，D24）。
+const (
+	APISourceLaravel = "laravel"
+	APISourceGo      = "go"
+)
+
 // 執行環境（APP_ENV）。
 const (
 	EnvLocal      = "local"
@@ -45,6 +51,16 @@ type Config struct {
 	MySQL MySQL
 	// Sync 是 MySQL ↔ PostgreSQL 同步的排程設定。
 	Sync Sync
+	// AppAPISource 是 App 的 /api/* 目前由哪一邊提供：laravel（讀 MySQL）或 go（讀 PostgreSQL）。
+	// 決定 Firebase config/program_updated_at 在哪一邊的資料寫入之後通知（D22 (8)、D24）。
+	// 環境變數 APP_API_SOURCE，預設 laravel；要和 nginx 的 /api 切換一致。
+	AppAPISource string
+}
+
+// NotifyOnPostgres 回傳節目寫進 PostgreSQL 之後是否通知 Firebase：沒有 MySQL（不同步）或 App 讀的是 Go 時。
+// 為 false 時，等同步把節目寫進 MySQL 之後才通知（App 讀的是 Laravel）。
+func (c Config) NotifyOnPostgres() bool {
+	return !c.MySQL.Enabled() || c.AppAPISource == APISourceGo
 }
 
 // MySQL 是 news98-laravel 的 MySQL 連線設定（MYSQL_*）。
@@ -185,6 +201,10 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("FIREBASE_CURRENT_PROGRAM: invalid boolean %q", v)
 		}
 		cfg.Firebase.CurrentProgram = b
+	}
+	cfg.AppAPISource = getenv("APP_API_SOURCE", APISourceLaravel)
+	if cfg.AppAPISource != APISourceLaravel && cfg.AppAPISource != APISourceGo {
+		return Config{}, fmt.Errorf("APP_API_SOURCE: must be %q or %q, got %q", APISourceLaravel, APISourceGo, cfg.AppAPISource)
 	}
 	if err := loadMySQL(&cfg); err != nil {
 		return Config{}, err

@@ -24,6 +24,8 @@ News98（九八新聞台）的新後台，用來取代 `news98-laravel` 的 lara
 | `internal/middleware/` | request id、請求日誌、panic recover、CSRF（非 GET 的 API 必須帶 `X-Requested-With`） |
 | `internal/timex/` | 台灣時間 ↔ UTC、台灣時間週日起算的週 |
 | `internal/server/` | 路由、middleware、API handler |
+| `internal/appapi/` | App 的 `/api/*`（D24）：不需登入，回應必須和 news98-laravel 的 `routes/api.php` 相容（欄位順序、`0`/`1`、時間格式、圖片網址） |
+| `internal/apicompare/` | `news98-admin apicompare`：比對 Laravel 與 Go 的 App API 回應（deploy.md §6.1） |
 | `internal/home/` | 首頁：`News98.md`（改內容就改這個檔案） |
 | `internal/upload/` | 圖片上傳：存到 `UPLOAD_ROOT/<目錄>/`、檔名與網址規則同 Laravel，並提供 `/storage/images/` |
 | `internal/ad/` | 廣告：類型由 `?type=` 決定、軟刪除；起訖時間是台灣時間原樣儲存（Q5），不經過 `timex` 轉換 |
@@ -54,6 +56,7 @@ make migrate   # 套用 internal/migrate/sql/ 的 migration（或設定 DB_AUTO_
 make docker    # 建置 Docker 映像檔；docker compose up -d --build 則同時啟動 DB 與後台
 make mysql-up  # 啟動本機 MySQL（news98-laravel 的替身）；make mysql-schema 清空並建立 Laravel 的 schema
 make sync-import / sync-run  # news98-admin sync import（首次全量匯入）/ sync run -once（一輪同步）
+bin/news98-admin apicompare -laravel <網址> -go <網址>  # 比對兩邊的 App API，有差異時結束碼 1
 ```
 
 - 本機設定：`cp .env.example .env`，Makefile 會自動載入 `.env`。服務啟動時會連線並 ping DB，連不上就結束。
@@ -90,3 +93,4 @@ make sync-import / sync-run  # news98-admin sync import（首次全量匯入）/
 - 資料庫是 PostgreSQL（D14），資料表結構沿用 `news98-laravel` 的 MySQL schema，**不能改動既有資料表的結構**（欄位名稱、型別語意）。需要新表時加上 migration，並在 `doc/architecture.md` 記錄。新增或修改同步的表、欄位時，要一併更新 `internal/dbsync/table.go` 與 `internal/mysqltest/schema.sql`。
 - 異動資料時要更新 `updated_at`；廣告、節目、時段一律軟刪除（`is_delete`），App 的增量同步依賴這兩點。
 - 圖片的實體路徑與 URL 規則不能變（`doc/laravel-admin-spec.md` §10）。
+- App 的 `/api/*` 不能改變回應格式（App 不改版）：改 `internal/appapi` 前先讀 news98-laravel 對應的 controller 與 model（`$hidden`、`$appends`、`$casts`、accessor），改完用 `apicompare` 比對。

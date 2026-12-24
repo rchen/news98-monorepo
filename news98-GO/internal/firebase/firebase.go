@@ -111,7 +111,8 @@ func (s *Sync) Changed(ctx context.Context, ids []int64) error {
 	return s.updateCurrent(ctx, ids, false)
 }
 
-// ProgramsSynced 實作 dbsync.Notifier：MySQL ↔ PostgreSQL 同步把 Go 端修改的節目寫進 MySQL 之後呼叫。
+// ProgramsSynced 實作 dbsync.Notifier：MySQL ↔ PostgreSQL 同步把節目寫進 App 讀取的那一邊之後呼叫
+// （APP_API_SOURCE=laravel 時是 Go 端的修改寫進 MySQL；=go 時是 Laravel 端的修改寫進 PostgreSQL，D24）。
 //
 // 同步啟用時，後台的節目異動不直接通知（資料還沒到 MySQL，App 呼叫 Laravel 的 API 會讀到舊資料，
 // 之後 program_updated_at 的值不變就不會再觸發），改在這裡寫 program_updated_at。

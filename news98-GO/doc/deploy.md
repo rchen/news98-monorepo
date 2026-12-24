@@ -1,6 +1,6 @@
 # 部署與上線
 
-正式環境的部署方式（決策見 [architecture.md](architecture.md) D23）與上線步驟（[roadmap.md](roadmap.md) 階段 9）。
+正式環境的部署方式（決策見 [architecture.md](architecture.md) D23）與上線步驟（[roadmap.md](roadmap.md) 階段 9；App 的 `/api` 切換是階段 10，見 §6）。
 
 ## 1. 環境
 
@@ -22,7 +22,7 @@ Go 後台和 news98-laravel 放在同一台主機（`appmg.news98.com.tw`，Ubun
 | 設定 | `/etc/news98-admin/env`（範本 [deploy/env.production.example](../deploy/env.production.example)） |
 | 服務 | systemd `news98-admin`（[deploy/news98-admin.service](../deploy/news98-admin.service)），以 `www-data` 執行 |
 | 日誌 | `journalctl -u news98-admin`；nginx 的 `/var/log/nginx/news98-admin-trial.*.log` |
-| nginx | 試營運 [deploy/nginx/news98-admin-trial.conf](../deploy/nginx/news98-admin-trial.conf)、切換 [deploy/nginx/news98-admin-cutover.conf](../deploy/nginx/news98-admin-cutover.conf) |
+| nginx | 試營運 [deploy/nginx/news98-admin-trial.conf](../deploy/nginx/news98-admin-trial.conf)、切換 [deploy/nginx/news98-admin-cutover.conf](../deploy/nginx/news98-admin-cutover.conf)、App API 切換 [deploy/nginx/news98-api-cutover.conf](../deploy/nginx/news98-api-cutover.conf) + [news98-api-proxy.conf](../deploy/nginx/news98-api-proxy.conf) |
 
 - 以 `www-data` 執行是為了和 Laravel（PHP-FPM）共用圖片目錄與 Firebase 憑證檔，檔案擁有者一致。
 - Go 只聽 `127.0.0.1:8080`，`TRUST_PROXY=true`；nginx 以 `$remote_addr` **覆寫** `X-Forwarded-For`，用戶端無法偽造 IP。
@@ -153,4 +153,50 @@ make deploy DEPLOY_HOST=<ssh 主機>
 
 - `/admin` 回到 Laravel：註解掉 step 3 的 `include`，reload nginx。資料仍在雙向同步，兩邊一致。
 - Firebase 排程回到 Laravel：反向執行 step 1（先把 Go 設回 `false`，再把 Laravel 設回 `true`）。
-- Laravel 後台與雙向同步保留到 Q2 決定之後。
+- Laravel 後台與雙向同步保留到 `/api` 切換穩定之後（§6、D24）。
+
+## 6. 切換 App 的 `/api`（階段 10、D24）
+
+前提：§5 已完成（`/admin` 由 Go 提供、Firebase 排程由 Go 負責），同步穩定運作。App 的網址寫死為 `https://appmg.news98.com.tw`，所以只在 nginx 切換，App 不需要改版。
+
+### 6.1 比對
+
+試營運的 8443（`news98-admin-trial.conf` 的 `location /`）已經會把 `/api/*` 交給 Go。在同步剛跑完、沒有人在改資料時，從任何一台機器執行：
+
+```sh
+bin/news98-admin apicompare -laravel https://appmg.news98.com.tw -go https://appmg.news98.com.tw:8443
+# 另外檢查某台裝置的訂閱：-device-id <apns_devices.device_id>；一致的也列出：-v
+```
+
+只送不會寫入資料的請求（設定、連結、廣告與節目的全量 / 增量、`programs_by_date` 的昨天到一週後、`sync_favorites` 用不存在的裝置），以 JSON 的值比較，列出不同的欄位（`$[3]{id=170}.title: laravel = …、go = …`）；全部一致時結束碼 0。差異要先查明原因，常見的是比對當下兩邊的資料還沒同步完（再跑一次）或時區（階段 8 最後一項）。
+
+已知的刻意差異（不會出現在 `apicompare`）：`apns_device_token` 送來別台裝置已使用的 `registration_id` 時 Laravel 會 500，Go 改為清空舊裝置的 `registration_id`；Go 沒有每 IP 每分鐘 60 次的限流。
+
+### 6.2 切換
+
+1. 部署含階段 10 的 Go 版本（`make deploy`），確認同步表 `apns_devices`、`programables`、`online_users` 已是雙向（後台「資料同步」頁）。
+2. 把 [news98-api-cutover.conf](../deploy/nginx/news98-api-cutover.conf) 與 [news98-api-proxy.conf](../deploy/nginx/news98-api-proxy.conf) 放到 `/etc/nginx/snippets/`，在 443 的 server 區塊加上 `include /etc/nginx/snippets/news98-api-cutover.conf;`（Laravel 的 location 之前）：
+   ```sh
+   sudo nginx -t && sudo systemctl reload nginx
+   ```
+   第 1 步只切換唯讀的 `setting`、`links`、`v2/ads`。觀察 `journalctl -u news98-admin` 與 App 一段時間。
+3. 改由 Go 通知 Firebase 的 `config/program_updated_at`，並切換節目（第 2 步）：
+   ```sh
+   sudo sed -i 's/^APP_API_SOURCE=.*/APP_API_SOURCE=go/' /etc/news98-admin/env
+   # 取消 news98-api-cutover.conf 第 2 步的註解
+   sudo nginx -t && sudo systemctl reload nginx && sudo systemctl restart news98-admin
+   ```
+   `APP_API_SOURCE` 和節目的切換要一起做：設定是 `go` 但 App 還在讀 Laravel 時，Go 後台的節目異動會在資料到 MySQL 之前通知 App。兩個動作之間的幾秒內若有節目異動，App 可能少收一次通知，下一次異動會補上。
+4. 取消第 3 步的註解（POST 與其餘 `/api/*`），reload nginx。
+5. iOS / Android 實機驗證（§4.2 的項目，另外：冷啟動全量同步、背景回前景的增量同步看得到刪除、訂閱的節目通知、重新安裝後 `apns_device_token` 寫進 PostgreSQL）。
+
+### 6.3 回退
+
+1. 註解掉 `include /etc/nginx/snippets/news98-api-cutover.conf;`，`sudo nginx -t && sudo systemctl reload nginx`。
+2. `APP_API_SOURCE` 改回 `laravel`，`sudo systemctl restart news98-admin`。
+
+App 在 Go 期間寫入的 `apns_devices`、`programables` 已同步回 MySQL（D24），回退後不會遺失。
+
+### 6.4 已知限制
+
+- `APP_API_SOURCE=go` 後，還在用 Laravel 後台修改節目時：Laravel 存檔時自己會寫 `program_updated_at`，那時資料還沒同步到 PostgreSQL；同步後 Go 再寫一次，但值相同不會觸發 App。`/admin` 已切到 Go 之後很少發生；需要時在 Laravel 後台改完後，到 Go 後台隨意儲存一個節目即可觸發。

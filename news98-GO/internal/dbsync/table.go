@@ -36,7 +36,9 @@ type Direction int
 const (
 	// Both：後台資料，雙向同步。
 	Both Direction = iota
-	// FromMySQL：App 產生的資料與 Go 後台不管理的舊版節目表，只從 MySQL 寫到 PostgreSQL（PostgreSQL 的修改會被蓋掉）。
+	// FromMySQL：Go 後台不管理的舊版節目表，只從 MySQL 寫到 PostgreSQL（PostgreSQL 的修改會被蓋掉）。
+	// App 產生的資料（apns_devices、programables、online_users）在 Go 接手 /api 後也會寫進 PostgreSQL，
+	// 回退到 Laravel 時不能遺失，所以是雙向（D24）。
 	FromMySQL
 )
 
@@ -115,10 +117,10 @@ var Tables = []Table{
 	{Name: "links", PK: "id", Columns: cols(with([]any{
 		"id", Int, "title", Str, "image", Str, "link", Str, "order", Int}, timestamps())...)},
 	{Name: "settings", PK: "id", Columns: cols(with([]any{"id", Int, "key", Str, "value", Str, "type", Str}, timestamps())...)},
-	{Name: "online_users", PK: "device_id", Direction: FromMySQL, Columns: cols(with([]any{
+	{Name: "online_users", PK: "device_id", Columns: cols(with([]any{
 		"device_id", Str, "is_online", Bool}, timestamps())...)},
-	{Name: "apns_devices", PK: "id", Direction: FromMySQL, Columns: cols(
+	{Name: "apns_devices", PK: "id", Columns: cols(
 		"id", Int, "active", Bool, "device_id", Str, "registration_id", Str, "created_at", Time)},
-	{Name: "programables", Direction: FromMySQL, Columns: cols(
+	{Name: "programables", Columns: cols(
 		"program_id", Int, "programable_id", Int, "programable_type", Str)},
 }
