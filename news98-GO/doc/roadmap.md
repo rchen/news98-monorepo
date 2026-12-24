@@ -2,7 +2,7 @@
 
 依序進行，每個階段完成後才進下一個（階段 8 的同步可與階段 2–6 並行開發）。完成一項就打勾。「規格」欄指 [laravel-admin-spec.md](laravel-admin-spec.md) 的章節；決策編號（D1…）與問題編號（Q1…）見 [architecture.md](architecture.md)。
 
-目前狀態（2026-12-24）：階段 0–9 的程式部分已全部完成，階段 10（Go 接手 App 的 `/api`）的程式也已完成，剩下正式環境的比對與切換。剩下的項目都需要正式環境或真實的服務才能進行：階段 6 需要測試用的 Firebase 專案，階段 8 需要正式站 MySQL 的備份，階段 9 需要正式主機（步驟見 [deploy.md](deploy.md)），階段 10 需要階段 9 完成與正式站的 nginx access log。
+目前狀態（2026-12-24）：階段 0–9 的程式部分已全部完成，階段 10（Go 接手 App 的 `/api`）的程式也已完成，剩下正式環境的比對與切換。剩下的項目都需要正式環境或真實的服務才能進行：階段 6 需要測試用的 Firebase 專案，階段 8 需要正式站 MySQL 的備份，階段 9 需要正式主機（步驟見 [deploy.md](deploy.md)），階段 10 需要階段 9 完成與正式站的 nginx access log。階段 11（退役 Laravel 與 MySQL）已規劃，要等階段 10 切換穩定後才開始。
 
 ## 階段 0：專案骨架 ✅
 
@@ -194,4 +194,71 @@ App 目前呼叫的端點（iOS `BCCSyncDataHelper`、`ProgramsAPI`、`UserProgr
 - [ ] iOS / Android 實機驗證（deploy.md §6.2 第 5 步，同 §4.2，另加：冷啟動全量同步、增量同步看得到刪除、訂閱的節目通知、`apns_device_token` 寫入 PostgreSQL）
 - [x] 更新 `deploy.md`（§6：比對、切換、回退、已知限制）、`architecture.md` 的整體架構圖與路徑表（`/api/...` 由 Go 處理）
 
-驗收：所有 App 呼叫的端點由 Go 回應，`apicompare` 沒有差異；Laravel 只作為回退，資料仍雙向同步。之後停用 Laravel 與同步、退役 MySQL 另列一個階段。
+驗收：所有 App 呼叫的端點由 Go 回應，`apicompare` 沒有差異；Laravel 只作為回退，資料仍雙向同步。之後停用 Laravel 與同步、退役 MySQL 是階段 11。
+
+## 階段 11：退役 Laravel 與 MySQL（D25）
+
+前提：階段 10 全部完成，`/admin` 與 `/api/*` 都由 Go 提供，且至少 4 週沒有回退。目標是主機上只剩 nginx、Go 與 PostgreSQL：停止同步、移除 Laravel（PHP-FPM、排程）與 MySQL，Go 不再依賴 Laravel 的目錄。
+
+分成兩段（D25）：先停止同步並封存 MySQL，觀察 4 週，這段期間還能回退（重新開同步，一輪就把 PostgreSQL 的修改補回 MySQL）；觀察期結束後才刪除 MySQL 與 Laravel，之後就不能回退。
+
+### 11.1 盤點（正式主機）
+
+- [ ] nginx access log 30 天：`/admin/*`、`/api/*`、`/storage/images/*` 以外還有哪些路徑由 Laravel 回應（`favicon.ico`、`robots.txt`、`/vendor/laravel-admin/*`、`/storage/*` 的其他目錄）；除了爬蟲之外有呼叫的要在 Go 或 nginx 補上
+- [ ] 確認 Laravel 的 access log（PHP-FPM 那個 location）在 `/api` 切換後已沒有 App 的請求
+- [ ] `<laravel>/storage/app/public/` 底下除了 `images/` 還有沒有 App 或網頁用到的檔案；laravel-admin 的上傳（`config/admin.php` 的 `admin` disk）是否都在 `images/`
+- [ ] 主機上依賴 Laravel 或 MySQL 的東西：`www-data` 與 root 的 crontab（`schedule:run`）、supervisor / queue worker、logrotate、備份腳本、監控
+- [ ] 同一個 MySQL 伺服器上有沒有其他資料庫或其他系統（報表、BI、別的服務）在讀 news98 的 DB：`SELECT user, host FROM mysql.user`、`SHOW PROCESSLIST`、各帳號的權限。有的話只封存 news98 的 DB，不停 MySQL 服務
+- [ ] 正式站 MySQL 的資料表和 `internal/dbsync/table.go` 對照：不在同步清單裡的表（Laravel 自己的 `users`、`password_resets`、`jobs`、`failed_jobs`、`migrations`、`personal_access_tokens`，以及手動加的表）列出來，確認只需要封存、不需要搬到 PostgreSQL
+- [ ] 確認推播沒有伺服器端：iOS（`ProgramNotificationScheduler`）與 Android（`ProgramlistAlarm`）的節目提醒都是裝置的本地通知，沒有服務讀 MySQL 的 `apns_devices` 發送推播
+
+### 11.2 Go 獨立運作的準備（可以在停止同步前完成）
+
+- [ ] 圖片目錄搬到 Go 自己的位置 `/var/lib/news98-admin/images`：`rsync -a` 後改 `UPLOAD_ROOT`、重啟；舊路徑 `<laravel>/storage/app/public/images` 改成指向新目錄的 symlink，回退到 Laravel 時仍讀寫同一份檔案。圖片網址（`{APP_URL}/storage/images/…`）不變
+- [ ] Firebase 憑證檔複製到 `/etc/news98-admin/firebase-credentials.json`（`root:www-data`、`0640`），改 `GOOGLE_APPLICATION_CREDENTIALS`
+- [ ] PostgreSQL 備份：停止同步後 MySQL 不再是第二份資料，確認每天 `pg_dump -Fc` 有在跑、有複製到主機以外（GCS 等），並實際還原一次到另一個資料庫、用 `/admin/api/healthz` 與 `apicompare` 以外的方式抽查資料；圖片目錄一起備份
+- [ ] nginx 設定 `deploy/nginx/news98.conf`：完整的 443 server 區塊，不含 Laravel（沒有 `root <laravel>/public`、PHP-FPM 的 location）；`/storage/images/` 由 nginx 直接從新目錄提供，其他路徑全部交給 Go（Go 已處理 `/`、`/admin/*`、`/api/*`，其餘回 404）。取代 `news98-admin-cutover.conf` 與 `news98-api-cutover.conf` 兩個 snippet
+- [ ] 本機演練回退：同步運作中停掉同步 → 只在 Go 新增 / 修改 / 刪除（含 `apns_devices`、`programables`）→ 隔一段時間重新開同步 → 一輪之後 MySQL 與 PostgreSQL 一致、沒有衝突；加進 `internal/dbsync` 的測試
+- [ ] `deploy.md` 新增 §7：停止同步、觀察期、回退、移除的步驟（11.3–11.5）
+
+### 11.3 停止同步並封存 MySQL（還能回退）
+
+- [ ] 確認同步狀態乾淨：後台「資料同步」頁沒有未處理的衝突與寫入錯誤；`sync run -once` 沒有任何變動
+- [ ] 最後一次備份 MySQL（`mysqldump --single-transaction --routines`）與 `<laravel>` 目錄（含 `.env`、`storage/`，不含圖片），放到主機以外並保留 1 年
+- [ ] Go：`SYNC_ENABLED=false`、刪掉 `MYSQL_*`、`APP_API_SOURCE` 改為 `go`（沒有 MySQL 時本來就直接通知 Firebase，見 `Config.NotifyOnPostgres`），重啟
+- [ ] nginx 換成 `news98.conf`，Laravel 不再收到任何請求；`php artisan down`
+- [ ] 移除 Laravel 的 crontab（`schedule:run`）與 queue worker（若有）
+- [ ] MySQL 改為唯讀：收回 Laravel DB 帳號的 `INSERT`、`UPDATE`、`DELETE`（保留 `news98_sync` 的權限，回退時要用），確保觀察期間 MySQL 停在停止同步的那一刻，`go_sync_rows` 的比對基準仍然成立
+- [ ] App 實機確認（deploy.md §4.2 的項目），Firebase 的 `program_updated_at` 與 `current_program` 正常更新
+
+回退（觀察期內）：恢復 `MYSQL_*`、`SYNC_ENABLED=true` 並重啟，等一輪同步把 PostgreSQL 的修改補進 MySQL（確認沒有衝突）→ 恢復 Laravel 帳號的寫入權限、`php artisan up` → nginx 換回含 snippet 的舊設定，依 deploy.md §5、§6 的回退步驟處理。
+
+### 11.4 觀察期（4 週）
+
+- [ ] 每週檢查 `journalctl -u news98-admin` 的錯誤、nginx 的 5xx 與 404（是否有漏掉的路徑）、PostgreSQL 備份檔
+- [ ] 期間沒有需要回退的問題，才進入 11.5
+
+### 11.5 移除 Laravel 與 MySQL（不能回退）
+
+- [ ] 再備份一次 MySQL（和 11.3 的應該相同，確認觀察期間沒有寫入）
+- [ ] 停用並移除 PHP-FPM 的 pool 與 nginx 中 Laravel 的設定；刪除 `<laravel>` 目錄（先確認舊圖片路徑只是 symlink）
+- [ ] 刪除 news98 的 MySQL 資料庫與帳號（Laravel 的帳號、`news98_sync`）；11.1 確認沒有其他使用者時停用 MySQL 服務並移除套件
+- [ ] 主機上的 PHP 套件、composer、Laravel 的 logrotate 與備份腳本一併移除；更新主機文件（deploy.md §1 的架構圖）
+
+### 11.6 清理 Go 程式（11.5 之後，避免觀察期內不能回退）
+
+- [ ] 刪除 `internal/dbsync`、`internal/mysqltest`、`internal/apicompare` 與對應的子命令（`sync`、`apicompare`），`go.mod` 移除 `github.com/go-sql-driver/mysql`
+- [ ] 設定：刪除 `MYSQL_*`、`SYNC_*`、`APP_API_SOURCE`（節目異動一律在 commit 後直接通知 Firebase）；`FIREBASE_CURRENT_PROGRAM` 預設改為 `true`（不再有重複寫入的問題，保留變數讓測試環境關閉）；更新 `.env.example`、`deploy/env.production.example`
+- [ ] `firebase.Sync` 移除給同步用的 `ProgramsSynced` 與 D22 (8) 的分支
+- [ ] 前端移除「資料同步」頁（`/admin/sync/`）與側邊選單的固定項目；API 移除 `/admin/api/sync*`
+- [ ] Migration：刪除 `go_sync_rows`、`go_sync_conflicts`、`go_sync_state`（Go 自己新增的表）；既有資料表一律保留，包含沒有讀寫者的 `programlists`、`programlist_weekdays`、`online_users`（D25）
+- [ ] `compose.yaml` 的 `mysql` 服務、Makefile 的 `mysql-*`、`sync-*`；`deploy/nginx/` 刪除試營運與兩個 cutover snippet，只留 `news98.conf`
+- [ ] 文件：`architecture.md`（目標、架構圖、路徑表；D18、D22、D24 (4)–(6) 標示已被 D25 取代）、`CLAUDE.md` 的目錄與指令、`deploy.md` 改寫為只有 Go 的安裝與部署（過渡期的 §4–§7 移除，留在 git 歷史）
+
+### 11.7 Repository 與共用文件
+
+- [ ] 根目錄 `CLAUDE.md`：App 的 API 改由 `news98-GO`（`internal/appapi`）提供；判斷 API 實際行為以 `internal/appapi` 與它的測試為準，不再以 `news98-laravel/routes/api.php` 為準
+- [ ] `news98-GO/CLAUDE.md`「和現有系統的相容性」：App API 的相容性改以 `internal/appapi` 的測試為準（它們記錄了 Laravel 的格式）；`laravel-admin-spec.md` 留作歷史規格
+- [ ] 決定 Q10：`news98-laravel` submodule 與 GitHub 上的 `rchen/taalsoft-laravel` 怎麼處理
+
+驗收：主機上沒有 PHP 與 MySQL（或只剩其他系統使用的 MySQL）；App 與後台正常運作；PostgreSQL 與圖片有異地備份且還原過；Go 的程式與文件中不再有同步與 Laravel 的設定。
